@@ -103,6 +103,24 @@ Diambil langsung dari `build.sh` milik repo, bukan tebakan:
 
 `DEVICE` default `r8q`; fragment per-device tersedia untuk `r8q`, `y2q`, `z3q`, `c1q`, `c2q`, `x1q`, `f2q`, `bloomxq`, `gts7*`.
 
+### Syarat host: glibc ≥ 2.38
+
+Neutron clang rilis terbaru **menolak jalan** di distro lama. Di `ubuntu-22.04`
+(glibc 2.35) hasilnya:
+
+```
+clang: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.36' not found
+clang: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found
+clang: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_ABI_DT_RELR' not found
+```
+
+Karena `LLVM=1` juga memakai clang untuk **host tools** (`fixdep`, `modpost`), build
+mati di `scripts/basic/fixdep` — pesan errornya menyesatkan, seolah masalah kernel.
+Karena itu workflow memakai `ubuntu-24.04` (glibc 2.39). `build.sh` sekarang
+memverifikasi `clang --version` benar-benar berjalan, bukan cuma ada di `PATH`.
+
+Kalau punya distro lama, tunjuk toolchain yang cocok: `CLANG_DIR=/path/to/clang build.sh`.
+
 ## Yang dilakukan `package.sh`
 
 Default-nya **memperbaiki tiga kelemahan** paket aslinya:

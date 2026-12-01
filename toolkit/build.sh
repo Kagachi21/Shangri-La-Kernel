@@ -180,14 +180,20 @@ case "$OPT" in
 esac
 
 # -------------------------------------------------------------------- build
-say "build dtbo.img"
-make "${MAKE_ARGS[@]}" -j"$JOBS" dtbo.img
-
+# Urutan penting. arch/arm64/boot/Makefile menghitung DTBO_OBJS dengan
+#   DTBO_OBJS := $(shell find $(obj)/dts/ -name \*.dtbo)
+# saat make di-parse. Kalau `dtbo.img` dijalankan lebih dulu di tree bersih,
+# daftar itu KOSONG dan dtbo.img jadi image tanpa entri. Jadi `dtbs` dulu.
+# `Image` didahulukan supaya kegagalan dtbo/dtbs tidak menghanguskan kernel.
 say "build Image"
 make "${MAKE_ARGS[@]}" -j"$JOBS" Image
 
-say "build dtbs"
+say "build dtbs (base kona + overlay dtbo)"
 make "${MAKE_ARGS[@]}" -j"$JOBS" dtbs || warn "target dtbs gagal sebagian, lanjut dengan apa yang ada"
+
+say "build dtbo.img"
+make "${MAKE_ARGS[@]}" -j"$JOBS" dtbo.img \
+  || warn "dtbo.img gagal — tidak fatal, package.sh membuang dtbo secara default"
 
 BOOT_DIR="$OUT_DIR/arch/arm64/boot"
 DTS_DIR="$BOOT_DIR/dts/vendor/qcom"

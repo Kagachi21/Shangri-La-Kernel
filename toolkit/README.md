@@ -158,19 +158,22 @@ hanya untuk dibaca/direferensikan.
 
 | Skrip | Diuji pada | Hasil |
 |---|---|---|
+| `build.sh` | GitHub Actions `ubuntu-24.04` | **BERHASIL**: `Image` 35.176.472 B, `dtb` 3 blob, `dtbo.img` 4.786.669 B, ~9–12 menit |
+| `verify.sh` | hasil build CI + `Image.gz-dtb` Astral | 7 opsi wajib OK, gabungan dtb 3 blob terkonfirmasi |
+| `package.sh` | lokal (fixture Astral) + CI | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
+| `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |
 | `extract.py config` | `Image.gz-dtb` Astral | 6.489 baris config terekstrak |
 | `extract.py dtb` | `dtb` Astral | 3 blob, msm_id 356, soc_rev 0x10000 / 0x20000 / 0x20001 |
-| `package.sh` | template slim + kernel Astral | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
-| `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
-| `verify.sh` | `Image.gz-dtb` Astral | 7 opsi wajib OK, KernelSU/SUSFS terdeteksi |
-| `build-kernel.yml` | parser YAML | valid, 10 step, 4 input |
-| `build.sh` | — | **belum dijalankan**: butuh Linux + toolchain aarch64 |
+| `build-kernel.yml` | parser YAML + 5 run nyata | valid, 10 step, 4 input |
 
-> Batas kejujuran: `build.sh` belum pernah dieksekusi sampai selesai — mesin ini Windows dan
-> WSL diblokir kebijakan keamanan. Semua *input*-nya sudah diverifikasi ke tree asli
-> (nama fragment, target make, cara `cat` dtb, flag LLVM). Kalau run pertama di Actions
-> gagal, kirim log-nya — biasanya masalahnya di satu-dua baris, bukan di desain.
+Hasil build kita vs paket Astral: `dtb` 1.370.536 B vs 1.369.200 B (+1.336 B),
+`dtbo.img` 4.786.669 B vs 4.786.536 B (+133 B). Selisih sekecil itu menunjukkan
+resep build-nya setara dengan pembuat paket aslinya.
+
+> Pelajaran dari run yang gagal: runner harus `ubuntu-24.04` (glibc ≥ 2.38), dan
+> `api.github.com` tanpa token mudah kena 403 — karena itu ada rilis tetap sebagai
+> cadangan. Keduanya sudah ditangani otomatis, tidak perlu kamu setel manual.
 
 > Catatan jujur: `build.sh` belum pernah dieksekusi sampai selesai. Mesin ini Windows dan
 > WSL diblokir kebijakan keamanan. Yang sudah terverifikasi: alur config, nama fragment,

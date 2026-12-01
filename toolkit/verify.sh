@@ -21,12 +21,21 @@ if [ -z "$IMG" ]; then
   done
 fi
 
+# Sumber config: out/.config adalah config FINAL yang dipakai gcc/clang.
+# IKCONFIG di Image TIDAK bisa dipakai di tree ini — kernel/Makefile:132
+# membuat config_data.gz dari arch/arm64/configs/stock-defconfig (file tetap),
+# jadi /proc/config.gz selalu melaporkan config lama walaupun build sudah
+# memakai fragment optimasi.
+CFG="$IMG"
+if [ -f "$OUT_DIR/.config" ]; then CFG="$OUT_DIR/.config"; fi
+
 RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; CYN=$'\033[36m'; RST=$'\033[0m'
 FAIL=0
 
 [ -f "$IMG" ] || { echo "${RED}[!]${RST} tidak ada Image di $OUT_DIR/arch/arm64/boot/"; exit 1; }
 echo "${CYN}== berkas hasil ==${RST}"
 printf '  %-12s %s (%s bytes)\n' "image" "$(basename "$IMG")" "$(stat -c%s "$IMG")"
+printf '  %-12s %s\n' "sumber cfg" "$(basename "$CFG")"
 for f in dtb dtbo.img; do
   p="$OUT_DIR/arch/arm64/boot/$f"
   if [ -f "$p" ]; then printf '  %-12s %s (%s bytes)\n' "$f" "ada" "$(stat -c%s "$p")"
@@ -40,7 +49,7 @@ echo
 echo "${CYN}== opsi wajib ==${RST}"
 REQUIRED=(ARCH_KONA ARM64 EROFS_FS ANDROID_BINDERFS F2FS_FS FS_ENCRYPTION FS_ENCRYPTION_INLINE_CRYPT)
 for k in "${REQUIRED[@]}"; do
-  if "$PY" "$HERE/lib/extract.py" check "$IMG" "$k" >/dev/null 2>&1; then
+  if "$PY" "$HERE/lib/extract.py" check "$CFG" "$k" >/dev/null 2>&1; then
     printf '  %sOK%s   %s\n' "$GRN" "$RST" "CONFIG_$k"
   else
     printf '  %sMISS%s CONFIG_%s\n' "$RED" "$RST" "$k"
@@ -51,9 +60,12 @@ done
 echo
 echo "${CYN}== opsi tuning (informasi) ==${RST}"
 for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG; do
-  line="$("$PY" "$HERE/lib/extract.py" check "$IMG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
+  line="$("$PY" "$HERE/lib/extract.py" check "$CFG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
   # 'if' bukan '&&' — dengan set -e, '[ -n "" ] && ...' akan mematikan skrip
-  if [ -n "$line" ]; then printf '  %s\n' "$line"; fi
+  case "$line" in
+    MISSING*) printf '  %-40s = off (tidak diset)\n' "CONFIG_$k" ;;
+    *) if [ -n "$line" ]; then printf '  %s\n' "$line"; fi ;;
+  esac
 done
 
 echo

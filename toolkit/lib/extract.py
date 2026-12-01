@@ -62,6 +62,23 @@ def find_ikconfig(img):
         start = i + 1
 
 
+def read_config(path):
+    """Ambil teks .config dari file config polos ATAU dari Image kernel.
+
+    Penting untuk tree ini: kernel/Makefile:132 membangun config_data.gz dari
+    `arch/arm64/configs/stock-defconfig`, BUKAN dari .config hasil build.
+    Jadi IKCONFIG yang tertanam di Image selalu basi. Kalau out/.config ada,
+    pakai itu sebagai sumber kebenaran.
+    """
+    with open(path, 'rb') as f:
+        head = f.read(4000)
+    if head.startswith(b'#') and b'CONFIG_' in head:
+        with open(path, 'rb') as f:
+            return f.read().decode('utf8', 'replace')
+    img, _ = load_image(path)
+    return find_ikconfig(img)
+
+
 def parse_fdt(data, base):
     (magic, _total, off_s, off_str, _rsv, _ver, _lc,
      _bc, size_str, size_s) = struct.unpack('>10I', data[base:base + 40])
@@ -139,8 +156,7 @@ def main(argv):
         return 0
 
     if cmd == 'config':
-        img, _ = load_image(path)
-        txt = find_ikconfig(img)
+        txt = read_config(path)
         if not txt:
             print('!! IKCONFIG tidak ditemukan', file=sys.stderr)
             return 1
@@ -164,8 +180,7 @@ def main(argv):
         return 0
 
     if cmd == 'check':
-        img, _ = load_image(path)
-        txt = find_ikconfig(img)
+        txt = read_config(path)
         if not txt:
             print('!! IKCONFIG tidak ditemukan', file=sys.stderr)
             return 1

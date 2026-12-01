@@ -305,6 +305,13 @@ Pakai `toolkit/verify.sh` (sudah diuji pada `Image.gz-dtb` Astral). Skrip ini me
 Yang dilaporkan: UTS + compiler, 7 opsi wajib, opsi tuning, deteksi KernelSU/SUSFS,
 daftar `kona*.dtb`, dan jumlah blob di gabungan `dtb` (harus **3**).
 
+> **Jangan percaya `/proc/config.gz` di kernel ini.** `kernel/Makefile:132` membangun
+> `config_data.gz` dari `arch/arm64/configs/stock-defconfig` (file tetap), bukan dari
+> `.config` hasil build. Jadi Image selalu melaporkan `CONFIG_LOCALVERSION="-perf"`
+> dan `CONFIG_KFENCE=y` walaupun build memakai `:ShangriLa` dan KFENCE sudah dimatikan.
+> `verify.sh` membaca `out/.config` (sumber kebenaran) bila tersedia; `extract.py`
+> juga menerima file `.config` polos sebagai input untuk `check`/`config`.
+
 ### Hasil build nyata (GitHub Actions, 1 Des 2026)
 
 Angka dari run yang berhasil, dibandingkan paket Astral sebagai acuan:

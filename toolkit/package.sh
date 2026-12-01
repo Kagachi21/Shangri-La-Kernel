@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+#
+# package.sh - bungkus kernel jadi zip flashable AnyKernel3 (hardened)
+#
+# Default: devicecheck AKTIF, khusus r8q, dan blok dd ke dtbo/vbmeta DIBUANG.
+#
+# Pemakaian:
+#   ./toolkit/package.sh                                  # auto dari out/
+#   ./toolkit/package.sh --dtb auto --out dist/v1.zip
+#   ./toolkit/package.sh --keep-dtbo --keep-vbmeta        # perilaku seperti aslinya
+#
+# Env:
+#   TEMPLATE_ZIP  zip AK3 acuan (default: zip Astral di root repo)
+#   OUT_DIR       direktori hasil build
+#
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+OUT_DIR="${OUT_DIR:-$ROOT/out}"
+if [ -z "${TEMPLATE_ZIP:-}" ]; then
+  if [ -f "$ROOT/ak3/template-ak3.zip" ]; then
+    TEMPLATE_ZIP="$ROOT/ak3/template-ak3.zip"
+  else
+    TEMPLATE_ZIP="$ROOT/astral-kernel-r8q-2026-11-27_11-57.zip"
+  fi
+fi
+
+KERNEL=""          # auto: Image (upstream) atau Image.gz-dtb
+DTB="auto"
+OUTZIP="$ROOT/dist/kernel-r8q-$(date +%Y%m%d-%H%M).zip"
+DEVICE="r8q"
+LABEL=""
+KEEP_DTBO=0
+KEEP_VBMETA=0
+PY="$(command -v python3 || command -v python)"
+
+die() { printf '\033[31m[!]\033[0m %s\n' "$*" >&2; exit 1; }
+say() { printf '\033[36m[*]\033[0m %s\n' "$*"; }
+ok()  { printf '\033[32m[+]\033[0m %s\n' "$*"; }
+warn(){ printf '\033[33m[~]\033[0m %s\n' "$*" >&2; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --template)    TEMPLATE_ZIP="$2"; shift 2 ;;
+    --kernel)      KERNEL="$2"; shift 2 ;;
+    --dtb)         DTB="$2"; shift 2 ;;
+    --out)         OUTZIP="$2"; shift 2 ;;
+    --device)      DEVICE="$2"; shift 2 ;;
+    --label)       LABEL="$2"; shift 2 ;;
+    --keep-dtbo)   KEEP_DTBO=1; shift ;;
+    --keep-vbmeta) KEEP_VBMETA=1; shift ;;
+    -h|--help)     sed -n '2,16p' "$0"; exit 0 ;;
+    *)             die "argumen tidak dikenal: $1" ;;
+  esac
+done
+
+[ -f "$TEMPLATE_ZIP" ] || die "template zip tidak ada: $TEMPLATE_ZIP"
+if [ -z "$KERNEL" ]; then
+  for c in "$OUT_DIR/arch/arm64/boot/Image" "$OUT_DIR/arch/arm64/boot/Image.gz-dtb"; do
+    [ -f "$c" ] && { KERNEL="$c"; break; }
+  done
+fi
+[ -n "$KERNEL" ] && [ -f "$KERNEL" ] || die "kernel tidak ada di $OUT_DIR/arch/arm64/boot (jalankan build.sh dulu)"
+command -v unzip >/dev/null || die "unzip tidak ditemukan"
+
+WORK="$(mktemp -d)"
+cleanup() { [ -d "$WORK" ] && "$PY" -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$WORK"; }
+trap cleanup EXIT
+unzip -q "$TEMPLATE_ZIP" -d "$WORK"
+[ -f "$WORK/anykernel.sh" ] || die "template bukan AK3 (anykernel.sh tidak ada)"
+
+say "kernel : $(basename "$KERNEL")  ($(stat -c%s "$KERNEL" 2>/dev/null || echo '?') bytes)"
+# upstream menghasilkan `Image` (tidak dikompres); zip Astral memakai `Image.gz-dtb`.
+# AK3 menerima keduanya, jadi nama file disesuaikan dengan isi sebenarnya.
+if [ "$("$PY" -c "import sys;d=open(sys.argv[1],'rb').read(2);print('gz' if d==b'\x1f\x8b' else 'raw')" "$KERNEL")" = "gz" ]; then
+  KNAME="Image.gz-dtb"
+else
+  KNAME="Image"
+fi
+cp -f "$KERNEL" "$WORK/$KNAME"
+say "        disimpan sebagai $KNAME"
+
+# ------------------------------------------------------------------ dtb
+resolve_dtb() {
+  if [ "$DTB" != "auto" ]; then
+    [ -f "$DTB" ] || die "dtb tidak ada: $DTB"
+    echo "$DTB"; return
+  fi
+  local found=""
+  for d in "$OUT_DIR/arch/arm64/boot/dts/vendor/qcom" "$OUT_DIR/arch/arm64/boot/dts/qcom"; do
+    [ -d "$d" ] || continue
+    found="$(find "$d" -maxdepth 1 -name 'kona*.dtb' | sort)"
+    [ -n "$found" ] && break
+  done
+  if [ -z "$found" ]; then
+    warn "tidak ada kona*.dtb di out/ -> memakai dtb dari template (sudah terbukti boot)"
+    echo "__TEMPLATE__"; return
+  fi
+  local tmp="$WORK/dtb.concat"
+  : > "$tmp"
+  while read -r f; do
+    cat "$f" >> "$tmp"
+    say "  + $(basename "$f")" >&2
+  done <<< "$found"
+  echo "$tmp"
+}
+
+RESOLVED="$(resolve_dtb)"
+if [ "$RESOLVED" != "__TEMPLATE__" ]; then
+  cp -f "$RESOLVED" "$WORK/dtb"
+  say "dtb : digabung dari hasil build"
+  [ -n "$PY" ] && "$PY" "$HERE/lib/extract.py" dtb "$WORK/dtb" | sed 's/^/    /'
+else
+  [ -f "$WORK/dtb" ] || die "tidak ada dtb: hasil build kosong dan template tidak menyediakannya"
+  say "dtb : dari template"
+fi
+
+# --------------------------------------------------------------- anykernel
+PATCH_ARGS=(--device "$DEVICE" --devicecheck 1)
+[ "$KEEP_DTBO" = 0 ]   && PATCH_ARGS+=(--drop-dtbo)
+[ "$KEEP_VBMETA" = 0 ] && PATCH_ARGS+=(--drop-vbmeta)
+[ -n "$LABEL" ]        && PATCH_ARGS+=(--label "$LABEL")
+
+say "patch anykernel.sh"
+"$PY" "$HERE/lib/patch_anykernel.py" "$WORK/anykernel.sh" "${PATCH_ARGS[@]}" | sed 's/^/  /'
+
+DROP=""
+if [ "$KEEP_DTBO" = 1 ] && [ -f "$OUT_DIR/arch/arm64/boot/dtbo.img" ]; then
+  cp -f "$OUT_DIR/arch/arm64/boot/dtbo.img" "$WORK/dtbo.img"
+  say "dtbo : pakai hasil build ($(stat -c%s "$WORK/dtbo.img") bytes)"
+fi
+[ "$KEEP_DTBO" = 0 ]   && DROP="$DROP $WORK/dtbo.img"
+[ "$KEEP_VBMETA" = 0 ] && DROP="$DROP $WORK/vbmeta.img"
+[ -n "$DROP" ] && "$PY" -c "import os,sys
+for p in sys.argv[1:]:
+    if os.path.exists(p): os.remove(p)" $DROP
+
+# ------------------------------------------------------------------- zip
+mkdir -p "$(dirname "$OUTZIP")"
+[ -f "$OUTZIP" ] && "$PY" -c "import os,sys; os.remove(sys.argv[1])" "$OUTZIP"
+if command -v zip >/dev/null; then
+  ( cd "$WORK" && zip -q -r -9 "$OUTZIP" . -x '.*' )
+else
+  "$PY" - "$WORK" "$OUTZIP" <<'EOF'
+import os, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for root, _dirs, files in os.walk(src):
+        for f in files:
+            p = os.path.join(root, f)
+            z.write(p, os.path.relpath(p, src))
+EOF
+fi
+
+ok "selesai: $OUTZIP"
+printf '\n  %-14s %s\n' "ukuran" "$(du -h "$OUTZIP" | cut -f1)"
+printf '  %-14s %s\n' "sha256" "$(sha256sum "$OUTZIP" | cut -d' ' -f1)"
+printf '  %-14s %s\n' "device" "$DEVICE"
+printf '  %-14s %s\n' "dtbo/vbmeta" "$([ "$KEEP_DTBO" = 1 ] && echo 'DITIMPA' || echo 'dilewati') / $([ "$KEEP_VBMETA" = 1 ] && echo 'DITIMPA' || echo 'dilewati')"
+
+if [ "$KEEP_DTBO" = 1 ] || [ "$KEEP_VBMETA" = 1 ]; then
+  warn "kamu mempertahankan penimpaan mentah. Pastikan dtbo/vbmeta cocok dengan ROM target."
+fi

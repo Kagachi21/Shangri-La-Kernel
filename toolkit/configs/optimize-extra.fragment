@@ -1,0 +1,42 @@
+# optimize-extra.fragment
+# ---------------------------------------------------------------------------
+# Overlay tambahan di atas optimize-safe. Risiko masih rendah, tapi ada
+# konsekuensi yang perlu kamu tahu (lihat komentar tiap blok).
+#
+# Pakai: ./toolkit/build.sh --opt extra
+# ---------------------------------------------------------------------------
+
+# 1. Statistik scheduler.
+#    defconfig HEAD tidak menyebutnya, tapi build Astral punya SCHEDSTATS=y.
+#    Menyimpan statistik per-task terus-menerus itu gratis di mata, mahal di
+#    cache line. Matikan.
+# CONFIG_SCHEDSTATS is not set
+
+# 2. Debug info.
+#    CONFIG_DEBUG_INFO=y di defconfig HEAD. Tidak masuk ke Image (jadi tidak
+#    mempengaruhi ukuran kernel yang di-flash), TAPI membuat vmlinux puluhan GB
+#    dan build 2-3x lebih lama. Untuk CI, ini pemborosan besar.
+# CONFIG_DEBUG_INFO is not set
+
+# 3. Function tracer.
+#    Menambah hook di hampir setiap fungsi kalau FTRACE aktif. Kalau kamu tidak
+#    pernah pakai trace-cmd / systrace, matikan.
+# CONFIG_FUNCTION_TRACER is not set
+# CONFIG_FUNCTION_GRAPH_TRACER is not set
+
+# 4. SLUB debug.
+#    Sudah mati di defconfig HEAD; baris ini cuma pagar.
+# CONFIG_SLUB_DEBUG is not set
+
+# ---------------------------------------------------------------------------
+# SENGAJA TIDAK DISERTAKAN
+#
+#   CONFIG_UCLAMP_TASK        -> butuh userspace yang mengisi uclamp
+#                                (OneUI tidak). Tanpa itu, tidak berefek.
+#   CONFIG_HZ_300             -> mengubah granularitas timer global; risiko
+#                                regresi timing audio/display tanpa gain jelas.
+#   Overclock GPU / CPU       -> mengubah OPP table di device tree, butuh
+#                                kalibrasi tegangan + thermal per-unit.
+#                                Kalau mau, itu pekerjaan terpisah dengan
+#                                pengujian stress, bukan "optimize" sekali jalan.
+# ---------------------------------------------------------------------------

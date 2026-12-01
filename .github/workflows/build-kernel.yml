@@ -1,0 +1,126 @@
+name: Build kernel r8q
+
+# Build kernel di runner Linux GitHub — tidak perlu punya Linux sendiri.
+# Hasilnya zip flashable yang bisa langsung diunduh dari tab Artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Codename device (r8q = S20 FE 5G)"
+        default: "r8q"
+        required: true
+      opt:
+        description: "Level optimasi"
+        type: choice
+        options: ["safe", "extra", "off"]
+        default: "safe"
+      localversion:
+        description: "Suffix versi, mis. :Lycaon"
+        default: ":Lycaon"
+      ksu:
+        description: "Sertakan KernelSU"
+        type: boolean
+        default: true
+  push:
+    branches: ["main"]
+    paths:
+      - "toolkit/**"
+      - "ak3/**"
+      - ".github/workflows/build-kernel.yml"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KERNEL_REPO: "https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git"
+  KERNEL_BRANCH: "staging"
+  DEVICE: ${{ inputs.device || 'r8q' }}
+  OPT: ${{ inputs.opt || 'safe' }}
+  LOCALVER: ${{ inputs.localversion || ':Lycaon' }}
+  KSU: ${{ inputs.ksu || 'true' }}
+
+jobs:
+  build:
+    name: build ${{ inputs.device || 'r8q' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout toolkit
+        uses: actions/checkout@v4
+
+      - name: Ringkasan parameter
+        run: |
+          echo "device      : $DEVICE"
+          echo "optimasi    : $OPT"
+          echo "localversion: $LOCALVER"
+          echo "kernelSU    : $KSU"
+          echo "kernel repo : $KERNEL_REPO ($KERNEL_BRANCH)"
+
+      - name: Pasang dependensi
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev \
+            zip unzip git curl jq zstd python3 cpio rsync \
+            device-tree-compiler gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Clone source kernel
+        run: |
+          git clone --depth=1 --single-branch -b "$KERNEL_BRANCH" \
+            "$KERNEL_REPO" kernel
+          echo "commit: $(git -C kernel rev-parse --short HEAD)"
+
+      # Toolchain Neutron ~500 MB; cache supaya build berikutnya cepat.
+      - name: Cache Neutron clang
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ~/tc/clang
+          key: neutron-clang-${{ runner.os }}-v1
+
+      - name: Build
+        env:
+          CLANG_DIR: /home/runner/tc/clang
+        run: |
+          args=(--device "$DEVICE" --opt "$OPT")
+          [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")
+          [ "$KSU" != "true" ] && args+=(--no-ksu)
+          bash toolkit/build.sh "${args[@]}"
+
+      - name: Verifikasi hasil
+        run: bash toolkit/verify.sh
+
+      - name: Bungkus jadi zip AK3
+        run: |
+          bash toolkit/package.sh \
+            --dtb auto \
+            --device "$DEVICE" \
+            --label "not-kernel $DEVICE ($OPT)" \
+            --out "dist/kernel-$DEVICE-${{ github.run_number }}.zip"
+
+      - name: Unggah artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ inputs.device || 'r8q' }}-${{ github.run_number }}
+          path: dist/*.zip
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Ringkasan
+        run: |
+          {
+            echo "### Kernel $DEVICE siap"
+            echo ""
+            echo "| item | nilai |"
+            echo "|---|---|"
+            echo "| commit kernel | \`$(git -C kernel rev-parse --short HEAD)\` |"
+            echo "| optimasi | \`$OPT\` |"
+            echo "| KernelSU | \`$KSU\` |"
+            echo "| ukuran zip | $(du -h dist/*.zip | cut -f1) |"
+            echo "| sha256 | \`$(sha256sum dist/*.zip | cut -d' ' -f1)\` |"
+            echo ""
+            echo "Unduh dari tab **Artifacts** di halaman run ini."
+          } >> "$GITHUB_STEP_SUMMARY"

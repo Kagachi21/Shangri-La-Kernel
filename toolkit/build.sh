@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#
+# build.sh - build kernel 4.19 untuk Galaxy S20 FE 5G (r8q / SM8250 kona)
+#
+# Mengikuti resep asli repo notkernel-oss/not_samsung.sm8250-4.19 (build.sh upstream):
+#   defconfig  : vendor/kona-perf_defconfig
+#   fragment   : vendor/samsung/kona-sec-common.config
+#                vendor/samsung/$DEVICE.config
+#                vendor/not/ksu.config
+#                vendor/not/localversion.config
+#   toolchain  : Neutron clang (tc/clang)
+#   target     : dtbo.img, Image
+#   dtb        : cat semua *.dtb di out/.../dts/vendor/qcom (urut nama)
+#
+# Pemakaian:
+#   ./toolkit/build.sh                     # resep upstream + optimasi 'safe'
+#   ./toolkit/build.sh --opt extra         # optimasi tambahan
+#   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
+#   ./toolkit/build.sh --no-ksu            # buang KernelSU
+#   DEVICE=r8q ./toolkit/build.sh -j8
+#
+# Env:
+#   KERNEL_DIR   source tree                 (default <repo>/kernel)
+#   OUT_DIR      output                      (default <repo>/out)
+#   DEVICE       codename target             (default r8q)
+#   CLANG_DIR    bin/ toolchain clang        (default <tree>/tc/clang)
+#   JOBS         job make                    (default nproc)
+#
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+PY="$(command -v python3 || command -v python)"
+
+KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel}"
+OUT_DIR="${OUT_DIR:-$ROOT/out}"
+DEVICE="${DEVICE:-r8q}"
+JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
+
+FRAGMENTS=()
+OPT="safe"
+DO_KSU=1
+DO_SEC=1
+DO_CLEAN=0
+LOCALVER_OVERRIDE=""
+
+die() { printf '\033[31m[!]\033[0m %s\n' "$*" >&2; exit 1; }
+say() { printf '\033[36m[*]\033[0m %s\n' "$*"; }
+ok()  { printf '\033[32m[+]\033[0m %s\n' "$*"; }
+warn(){ printf '\033[33m[~]\033[0m %s\n' "$*" >&2; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -j|--jobs)      JOBS="$2"; shift 2 ;;
+    -d|--device)    DEVICE="$2"; shift 2 ;;
+    --fragment)     FRAGMENTS+=("$2"); shift 2 ;;
+    --localversion) LOCALVER_OVERRIDE="$2"; shift 2 ;;
+    --opt)          OPT="$2"; shift 2 ;;
+    --no-tuning)    OPT="off"; shift ;;
+    --no-ksu)       DO_KSU=0; shift ;;
+    --no-sec)       DO_SEC=0; shift ;;
+    --clean)        DO_CLEAN=1; shift ;;
+    --stock)        OPT="off"; shift ;;
+    -h|--help)      sed -n '2,30p' "$0"; exit 0 ;;
+    *)              die "argumen tidak dikenal: $1" ;;
+  esac
+done
+
+case "$OPT" in
+  off|safe|extra) ;;
+  *) die "--opt harus salah satu dari: off, safe, extra" ;;
+esac
+
+# ------------------------------------------------------------------ prasyarat
+[ -f "$KERNEL_DIR/Makefile" ] || die "source tree tidak ada di $KERNEL_DIR
+  git clone --depth=1 -b staging https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git kernel"
+[ -d "$KERNEL_DIR/arch/arm64" ] || die "$KERNEL_DIR bukan tree arm64"
+
+KVER="$(sed -n 's/^VERSION = //p;s/^PATCHLEVEL = //p;s/^SUBLEVEL = //p' "$KERNEL_DIR/Makefile" | head -3 | paste -sd.)"
+say "kernel tree : $KERNEL_DIR  (Linux $KVER)"
+say "device      : $DEVICE"
+say "output      : $OUT_DIR"
+say "jobs        : $JOBS"
+
+# ---------------------------------------------------------------- submodule
+if [ -f "$KERNEL_DIR/.gitmodules" ] && [ ! -d "$KERNEL_DIR/KernelSU/kernel" ]; then
+  say "init submodule (KernelSU / NoMount / Baseband-guard)"
+  git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1 \
+    || warn "submodule gagal — build KSU akan error, pakai --no-ksu"
+elif [ -d "$KERNEL_DIR/KernelSU/kernel" ]; then
+  ok "submodule sudah ada"
+fi
+
+# ---------------------------------------------------------------- toolchain
+TC_DIR="${CLANG_DIR:-$KERNEL_DIR/tc/clang}"
+if [ ! -x "$TC_DIR/bin/clang" ] && [ ! -x "$TC_DIR/clang" ]; then
+  warn "toolchain tidak ada di $TC_DIR — unduh Neutron clang"
+  command -v curl >/dev/null || die "curl tidak ada"
+  command -v jq   >/dev/null || die "jq tidak ada (apt install jq)"
+  command -v zstd >/dev/null || warn "zstd tidak ada, tar --zstd mungkin gagal (apt install zstd)"
+  mkdir -p "$TC_DIR"
+  ASSET_URL="$(curl -fsSL https://api.github.com/repos/Neutron-Toolchains/clang-build-catalogue/releases/latest \
+    | jq -r '.assets[] | select(.name | endswith(".tar.zst")) | .browser_download_url' | head -n1)"
+  [ -n "$ASSET_URL" ] || die "tidak menemukan rilis Neutron clang"
+  curl -L "$ASSET_URL" | tar --zstd -x -C "$TC_DIR" --strip-components=1 \
+    || die "ekstrak toolchain gagal"
+fi
+TC_BIN="$TC_DIR/bin"; [ -x "$TC_BIN/clang" ] || TC_BIN="$TC_DIR"
+export PATH="$TC_BIN:$PATH"
+command -v clang >/dev/null || die "clang tidak ada di PATH setelah setup toolchain"
+say "clang       : $(clang --version | head -1)"
+
+# ----------------------------------------------------------------- fragment
+CFG_ROOT="$KERNEL_DIR/arch/arm64/configs"
+DEFCONFIG="vendor/kona-perf_defconfig"
+[ -f "$CFG_ROOT/$DEFCONFIG" ] || die "defconfig tidak ada: $DEFCONFIG"
+
+if [ "$DO_SEC" = 1 ] && [ ! -f "$CFG_ROOT/vendor/samsung/kona-sec-common.config" ]; then
+  warn "fragment samsung tidak ada, dilewati"; DO_SEC=0
+fi
+
+[ "$DO_SEC" = 1 ] && FRAGMENTS+=("vendor/samsung/kona-sec-common.config")
+[ "$DO_SEC" = 1 ] && FRAGMENTS+=("vendor/samsung/$DEVICE.config")
+[ "$DO_KSU" = 1 ] && FRAGMENTS+=("vendor/not/ksu.config")
+FRAGMENTS+=("vendor/not/localversion.config")
+
+VALID=()
+for f in "${FRAGMENTS[@]}"; do
+  if [ -f "$CFG_ROOT/$f" ]; then VALID+=("$f"); else warn "fragment tidak ada, dilewati: $f"; fi
+done
+FRAGMENTS=("${VALID[@]}")
+
+if [ "$DO_CLEAN" = 1 ] && [ -d "$OUT_DIR" ]; then
+  say "bersihkan $OUT_DIR"
+  "$PY" -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$OUT_DIR"
+fi
+mkdir -p "$OUT_DIR"
+
+say "konfigurasi:"
+printf '    %s\n' "$DEFCONFIG" "${FRAGMENTS[@]}"
+
+MAKE_ARGS=(
+  -C "$KERNEL_DIR" O="$OUT_DIR" ARCH=arm64
+  CC=clang LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm
+  OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip
+  CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+  LLVM=1 LLVM_IAS=1
+)
+
+make "${MAKE_ARGS[@]}" "$DEFCONFIG" "${FRAGMENTS[@]}"
+make "${MAKE_ARGS[@]}" olddefconfig
+
+if [ -n "$LOCALVER_OVERRIDE" ]; then
+  say "override LOCALVERSION -> $LOCALVER_OVERRIDE"
+  sed -i "s|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION=\"$LOCALVER_OVERRIDE\"|" "$OUT_DIR/.config"
+  make "${MAKE_ARGS[@]}" olddefconfig
+fi
+
+apply_opt() {
+  local f="$HERE/configs/optimize-$1.fragment"
+  [ -f "$f" ] || die "fragment optimasi tidak ada: $f"
+  say "apply optimasi: $1"
+  bash "$KERNEL_DIR/scripts/kconfig/merge_config.sh" -m -O "$OUT_DIR" \
+    "$OUT_DIR/.config" "$f" >/dev/null
+  make "${MAKE_ARGS[@]}" olddefconfig
+}
+
+case "$OPT" in
+  safe)  apply_opt safe ;;
+  extra) apply_opt safe; apply_opt extra ;;
+  off)   say "optimasi: mati (config apa adanya dari repo)" ;;
+esac
+
+# -------------------------------------------------------------------- build
+say "build dtbo.img"
+make "${MAKE_ARGS[@]}" -j"$JOBS" dtbo.img
+
+say "build Image"
+make "${MAKE_ARGS[@]}" -j"$JOBS" Image
+
+BOOT_DIR="$OUT_DIR/arch/arm64/boot"
+DTS_DIR="$BOOT_DIR/dts/vendor/qcom"
+IMG="$BOOT_DIR/Image"
+[ -f "$IMG" ] || die "Image tidak dihasilkan — cek error di atas"
+
+[ -d "$DTS_DIR" ] || die "direktori dts tidak ada: $DTS_DIR"
+find "$DTS_DIR" -maxdepth 1 -name '*.dtb' | sort > "$OUT_DIR/dtb.list"
+[ -s "$OUT_DIR/dtb.list" ] || die "tidak ada file .dtb di $DTS_DIR"
+NDTB="$(wc -l < "$OUT_DIR/dtb.list")"
+if [ "$NDTB" -gt 5 ]; then
+  warn "ada $NDTB file .dtb — normalnya hanya 3 (kona v1 / v2 / v2.1)."
+  warn "Biasanya karena pernah menjalankan 'make dtbs'. Bersihkan out/ lalu build ulang."
+fi
+cat $(cat "$OUT_DIR/dtb.list") > "$BOOT_DIR/dtb"
+
+ok "selesai"
+printf '\n'
+printf '  %-10s %s\n' "Image"    "$IMG ($(stat -c%s "$IMG") bytes)"
+printf '  %-10s %s\n' "dtb"      "$BOOT_DIR/dtb ($(stat -c%s "$BOOT_DIR/dtb") bytes, $(wc -l < "$OUT_DIR/dtb.list") file)"
+printf '  %-10s %s\n' "dtbo.img" "$BOOT_DIR/dtbo.img ($(stat -c%s "$BOOT_DIR/dtbo.img" 2>/dev/null || echo '?') bytes)"
+printf '\n  dtb yang digabung:\n'
+sed 's|.*/|    |' "$OUT_DIR/dtb.list"
+
+if [ -n "$PY" ]; then
+  printf '\n'
+  "$PY" "$HERE/lib/extract.py" version "$IMG" | sed 's/^/  /'
+  "$PY" "$HERE/lib/extract.py" dtb "$BOOT_DIR/dtb" | sed 's/^/  /'
+fi
+
+printf '\n  langkah berikutnya:\n'
+printf '    ./toolkit/package.sh --dtb auto --out dist/kernel-r8q.zip\n\n'

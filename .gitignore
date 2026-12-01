@@ -1,0 +1,18 @@
+# source tree (di-clone oleh CI / di mesin build)
+kernel/
+
+# hasil build
+out/
+dist/
+
+# scratch analisis
+work/
+
+# paket asli (dipakai hanya sebagai template cadangan)
+astral-kernel-*.zip
+dist/t.zip
+
+# editor / OS
+.DS_Store
+Thumbs.db
+*.swp

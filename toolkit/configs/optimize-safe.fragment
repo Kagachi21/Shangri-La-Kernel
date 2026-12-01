@@ -1,0 +1,40 @@
+# optimize-safe.fragment
+# ---------------------------------------------------------------------------
+# Overlay optimasi RISIKO RENDAH. Diuji terhadap defconfig HEAD
+# (vendor/kona-perf_defconfig + samsung/kona-sec-common.config + samsung/r8q.config).
+#
+# Semua yang diubah di sini: tidak menyentuh driver, tidak menyentuh tegangan,
+# tidak menyentuh tabel frekuensi. Kalau kernel gagal boot, hampir pasti bukan
+# karena fragment ini.
+# ---------------------------------------------------------------------------
+
+# 1. Buang zeroing tiap alokasi.
+#    defconfig HEAD: CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y
+#    Ini fitur hardening yang membayar ~2-5% throughput di seluruh alokasi
+#    memori. Untuk kernel harian, tidak sepadan.
+# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
+
+# 2. Pastikan KFENCE mati.
+#    Build Astral punya KFENCE=y (sampling 500ms). Di defconfig HEAD tidak
+#    disebut, jadi defaultnya mati — baris ini cuma pagar eksplisit.
+# CONFIG_KFENCE is not set
+
+# 3. Jaringan: BBR + fair queueing.
+#    defconfig HEAD sudah CONFIG_NET_SCH_FQ_CODEL=y, tapi FQ (yang dibutuhkan
+#    BBR) belum. Default congestion control masih cubic.
+CONFIG_TCP_CONG_ADVANCED=y
+CONFIG_TCP_CONG_BBR=y
+CONFIG_NET_SCHED=y
+CONFIG_NET_SCH_FQ=y
+CONFIG_NET_SCH_FQ_CODEL=y
+CONFIG_DEFAULT_TCP_CONG="bbr"
+
+# 4. Governor default: schedutil, bukan performance.
+#    performance = frekuensi mentok terus. Respons maksimal, baterai jebol.
+#    schedutil mengikuti beban; untuk pemakaian nyata hasilnya lebih baik
+#    di kedua sisi.
+CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+# CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE is not set
+
+# 5. ZRAM: kompresi zstd (rasio lebih baik dari lz4, CPU sedikit lebih kerja).
+CONFIG_ZRAM_DEF_COMP_ZSTD=y

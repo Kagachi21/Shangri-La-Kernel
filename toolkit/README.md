@@ -175,6 +175,23 @@ resep build-nya setara dengan pembuat paket aslinya.
 > `api.github.com` tanpa token mudah kena 403 — karena itu ada rilis tetap sebagai
 > cadangan. Keduanya sudah ditangani otomatis, tidak perlu kamu setel manual.
 
+## Jebakan IKCONFIG (sudah ditangani)
+
+`/proc/config.gz` di kernel ini **bukan** config hasil build-mu. Di `kernel/Makefile:132`:
+
+```make
+$(obj)/config_data.gz: arch/arm64/configs/stock-defconfig FORCE
+```
+
+Jadi Image selalu menyimpan defconfig tetap (`CONFIG_LOCALVERSION="-perf"`,
+`CONFIG_KFENCE=y`, `DEFAULT_TCP_CONG="cubic"`) walaupun build sebenarnya memakai
+`:ShangriLa`, KFENCE off, dan BBR. UTS string tetap benar karena dihasilkan dari
+`utsrelease.h`, sehingga dua sumber itu terlihat bertentangan.
+
+`verify.sh` mengambil `out/.config` bila ada; `extract.py check/config` juga menerima
+file `.config` polos. Kalau kamu hanya punya zip flashable tanpa `out/`, anggap
+nilai IKCONFIG sebagai referensi notation, bukan bukti config build-mu.
+
 > Catatan jujur: `build.sh` belum pernah dieksekusi sampai selesai. Mesin ini Windows dan
 > WSL diblokir kebijakan keamanan. Yang sudah terverifikasi: alur config, nama fragment,
 > target make, dan cara penggabungan dtb — semuanya dicocokkan dengan `build.sh` upstream.

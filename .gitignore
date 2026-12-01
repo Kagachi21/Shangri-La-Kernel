@@ -5,6 +5,9 @@ kernel/
 out/
 dist/
 
+# metadata workspace
+.workbuddy-ai/
+
 # scratch analisis
 work/
 

@@ -1,0 +1,8 @@
+# Paksa LF untuk semua file teks. Kalau tidak, Git for Windows (autocrlf=true)
+# akan mengubah build.sh/verify.sh jadi CRLF dan gagal jalan di runner Linux.
+* text=auto eol=lf
+
+*.zip binary
+*.img binary
+*.png binary
+*.jpg binary

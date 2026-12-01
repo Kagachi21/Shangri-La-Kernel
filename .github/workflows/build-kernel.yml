@@ -1,4 +1,4 @@
-name: Build kernel r8q
+name: Build Shangri-La Kernel
 
 # Build kernel di runner Linux GitHub — tidak perlu punya Linux sendiri.
 # Hasilnya zip flashable yang bisa langsung diunduh dari tab Artifacts.
@@ -17,7 +17,7 @@ on:
         default: "safe"
       localversion:
         description: "Suffix versi, mis. :Lycaon"
-        default: ":Lycaon"
+        default: ":ShangriLa"
       ksu:
         description: "Sertakan KernelSU"
         type: boolean
@@ -38,7 +38,7 @@ env:
   KERNEL_BRANCH: "staging"
   DEVICE: ${{ inputs.device || 'r8q' }}
   OPT: ${{ inputs.opt || 'safe' }}
-  LOCALVER: ${{ inputs.localversion || ':Lycaon' }}
+  LOCALVER: ${{ inputs.localversion || ':ShangriLa' }}
   KSU: ${{ inputs.ksu || 'true' }}
 
 jobs:
@@ -98,13 +98,13 @@ jobs:
           bash toolkit/package.sh \
             --dtb auto \
             --device "$DEVICE" \
-            --label "not-kernel $DEVICE ($OPT)" \
+            --label "Shangri-La Kernel $DEVICE ($OPT)" \
             --out "dist/kernel-$DEVICE-${{ github.run_number }}.zip"
 
       - name: Unggah artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kernel-${{ inputs.device || 'r8q' }}-${{ github.run_number }}
+          name: Shangri-La-${{ inputs.device || 'r8q' }}-${{ github.run_number }}
           path: dist/*.zip
           retention-days: 30
           if-no-files-found: error
@@ -112,7 +112,7 @@ jobs:
       - name: Ringkasan
         run: |
           {
-            echo "### Kernel $DEVICE siap"
+            echo "### Shangri-La Kernel $DEVICE siap"
             echo ""
             echo "| item | nilai |"
             echo "|---|---|"

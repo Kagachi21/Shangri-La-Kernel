@@ -1,7 +1,8 @@
-# Toolkit build kernel r8q
+# Shangri-La Kernel — toolkit build r8q
 
-Source tree: **`github.com/notkernel-oss/not_samsung.sm8250-4.19`** (branch `staging`).
-Itu tree yang sama dengan yang dipakai membangun kernel Astral yang sudah dianalisis.
+Repo: **`github.com/Kagachi21/Shangri-La-Kernel`**
+Source tree: **`github.com/notkernel-oss/not_samsung.sm8250-4.19`** (branch `staging`) —
+tree yang sama dengan yang dipakai membangun kernel Astral yang sudah dianalisis.
 
 ## Tidak punya Linux? Pakai GitHub Actions
 

@@ -3,25 +3,49 @@
 Source tree: **`github.com/notkernel-oss/not_samsung.sm8250-4.19`** (branch `staging`).
 Itu tree yang sama dengan yang dipakai membangun kernel Astral yang sudah dianalisis.
 
+## Tidak punya Linux? Pakai GitHub Actions
+
+Kamu **tidak perlu** Linux sama sekali. Repo ini sudah punya workflow yang membangun
+kernel di runner Linux milik GitHub (gratis untuk repo publik), lalu memberi zip siap-flash.
+
+```bash
+# 1. buat repo kosong di GitHub, lalu dari folder ini:
+git remote add origin https://github.com/<username>/<repo>.git
+git push -u origin main
+
+# 2. buka tab Actions -> "Build kernel r8q" -> Run workflow
+# 3. pilih opt: safe / extra / off, lalu tunggu
+# 4. unduh zip dari bagian Artifacts
+```
+
+Yang dilakukan workflow: clone source → pasang dependensi → cache Neutron clang →
+`build.sh` → `verify.sh` → `package.sh` → unggah zip.
+
+Kalau repo-mu **private**, jatah menit gratisnya terbatas (±2000 menit/bulan) dan satu
+build bisa 40–90 menit. Repo publik tidak kena batas menit.
+
 ## Struktur
 
 ```
-kernel/                     ← source tree 4.19 (hasil git clone)
-out/                        ← hasil build
-dist/                       ← zip flashable
+.github/workflows/build-kernel.yml   ← build di CI
+ak3/template-ak3.zip                 ← template AnyKernel3 (2,9 MB, tanpa kernel)
+kernel/                              ← source tree (di-clone, tidak di-commit)
+out/                                 ← hasil build
+dist/                                ← zip flashable
 toolkit/
-  build.sh                  compile (resep upstream + opsi tuning)
+  build.sh                  compile (resep upstream + overlay optimasi)
   package.sh                bungkus jadi zip AK3 (hardened)
   verify.sh                 cek hasil build sebelum flash
   configs/
+    optimize-safe.fragment  optimasi risiko rendah (default)
+    optimize-extra.fragment optimasi tambahan
     kona-r8q_defconfig      snapshot config dari kernel Astral (referensi saja)
-    tuning-perf.fragment    overlay tuning
   lib/
     extract.py              baca UTS / IKCONFIG / DTB dari binary
     patch_anykernel.py      edit anykernel.sh secara bedah
 ```
 
-## Setup
+## Setup (kalau punya Linux)
 
 ```bash
 # 1. source tree
@@ -37,14 +61,31 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ## Alur pakai
 
 ```bash
-./toolkit/build.sh                     # resep upstream + tuning
-./toolkit/build.sh --stock             # persis upstream, tanpa tuning
+./toolkit/build.sh                     # resep upstream + optimasi safe
+./toolkit/build.sh --opt extra         # optimasi tambahan
+./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
 ./toolkit/build.sh --no-ksu            # buang KernelSU
 ./toolkit/build.sh --localversion ":Lycaon"
 
 ./toolkit/verify.sh
 ./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q v1"
 ```
+
+## Overlay optimasi
+
+Semua berbasis fakta dari `kona-perf_defconfig` di HEAD, bukan tebakan.
+
+| Fragment | Isi | Dampak |
+|---|---|---|
+| `optimize-safe` | `INIT_ON_ALLOC_DEFAULT_ON` off, `KFENCE` off, BBR + `fq`, governor `schedutil`, ZRAM zstd | +beberapa % throughput, baterai lebih baik, jaringan lebih responsif |
+| `optimize-extra` | + `SCHEDSTATS` off, `DEBUG_INFO` off, `FUNCTION_TRACER` off | build jauh lebih cepat, vmlinux kecil, sedikit lebih ringan |
+
+**Tidak disertakan dengan sengaja:** overclock CPU/GPU, `CONFIG_HZ_300`, `UCLAMP_TASK`.
+Alasannya ada di komentar dalam file fragment — singkatnya: butuh kalibrasi per-unit atau
+userspace yang tidak ada di OneUI.
+
+> Catatan: `optimize-extra` mematikan `DEBUG_INFO`, jadi kernel-mu tidak bisa dipakai untuk
+> analisis crash dengan addr2line. Kalau mau debug, pakai `--opt safe`.
 
 ## Resep yang dipakai `build.sh`
 
@@ -91,7 +132,7 @@ kami temui saat mencoba:
 | Semua file ber-CRLF | `core.autocrlf=true` bawaan Git for Windows | `git config core.autocrlf false && git config core.eol lf` lalu re-checkout |
 | 13 file selalu "modified" | repo punya pasangan nama beda kapitalisasi (`xt_DSCP.h` **dan** `xt_dscp.h`); NTFS tidak case-sensitive | abaikan, atau build di Linux |
 
-Kesimpulan: **clone ulang di mesin Linux/WSL tempat kamu build.** Tree lokal di Windows
+Kesimpulan: **build di runner Linux (CI) atau mesin Linux.** Tree lokal di Windows
 hanya untuk dibaca/direferensikan.
 
 ## Status uji
@@ -101,9 +142,16 @@ hanya untuk dibaca/direferensikan.
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |
 | `extract.py config` | `Image.gz-dtb` Astral | 6.489 baris config terekstrak |
 | `extract.py dtb` | `dtb` Astral | 3 blob, msm_id 356, soc_rev 0x10000 / 0x20000 / 0x20001 |
-| `package.sh` | template Astral utuh | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
+| `package.sh` | template slim + kernel Astral | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
+| `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `verify.sh` | `Image.gz-dtb` Astral | 7 opsi wajib OK, KernelSU/SUSFS terdeteksi |
+| `build-kernel.yml` | parser YAML | valid, 10 step, 4 input |
 | `build.sh` | — | **belum dijalankan**: butuh Linux + toolchain aarch64 |
+
+> Batas kejujuran: `build.sh` belum pernah dieksekusi sampai selesai — mesin ini Windows dan
+> WSL diblokir kebijakan keamanan. Semua *input*-nya sudah diverifikasi ke tree asli
+> (nama fragment, target make, cara `cat` dtb, flag LLVM). Kalau run pertama di Actions
+> gagal, kirim log-nya — biasanya masalahnya di satu-dua baris, bukan di desain.
 
 > Catatan jujur: `build.sh` belum pernah dieksekusi sampai selesai. Mesin ini Windows dan
 > WSL diblokir kebijakan keamanan. Yang sudah terverifikasi: alur config, nama fragment,

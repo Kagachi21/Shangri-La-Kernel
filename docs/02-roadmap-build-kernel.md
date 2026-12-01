@@ -36,7 +36,23 @@ Salin juga ke PC. Simpan **stock boot.img sesuai firmware yang sedang terpasang*
 ## Fase 1 — Environment build
 
 **Harus Linux.** Windows tidak bisa dipakai: tree ini punya symlink (`drivers/kernelsu` →
-`../KernelSU/kernel`) dan file `aux.c` yang ilegal di NTFS. Pakai Ubuntu 22.04 atau WSL2.
+`../KernelSU/kernel`) dan file `aux.c` yang ilegal di NTFS.
+
+### Kalau tidak punya Linux: GitHub Actions
+
+Repo ini sudah punya `.github/workflows/build-kernel.yml`. Push repo ke GitHub, buka tab
+**Actions → Build kernel r8q → Run workflow**, dan runner Linux GitHub yang mengerjakan
+semuanya. Hasilnya zip siap-flash di tab **Artifacts**.
+
+```bash
+git remote add origin https://github.com/<username>/<repo>.git
+git push -u origin main
+```
+
+Parameter yang bisa dipilih saat menjalankan: `device`, `opt` (`safe`/`extra`/`off`),
+`localversion`, dan `ksu` (nyala/mati).
+
+### Kalau punya Linux
 
 ```bash
 sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \

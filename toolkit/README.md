@@ -98,7 +98,7 @@ Diambil langsung dari `build.sh` milik repo, bukan tebakan:
 | Toolchain | Neutron clang (`tc/clang`), diunduh otomatis kalau belum ada |
 | Flags | `LLVM=1 LLVM_IAS=1`, `CROSS_COMPILE=aarch64-linux-gnu-` |
 | Target | `dtbo.img` lalu `Image` |
-| dtb | `cat $(find out/.../dts/vendor/qcom -name '*.dtb' \| sort)` |
+| dtb | `kona.dtb` + `kona-v2.dtb` + `kona-v2.1.dtb` digabung berurutan (3 varian SoC) |
 
 `DEVICE` default `r8q`; fragment per-device tersedia untuk `r8q`, `y2q`, `z3q`, `c1q`, `c2q`, `x1q`, `f2q`, `bloomxq`, `gts7*`.
 

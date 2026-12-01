@@ -9,8 +9,8 @@
 #                vendor/not/ksu.config
 #                vendor/not/localversion.config
 #   toolchain  : Neutron clang (tc/clang)
-#   target     : dtbo.img, Image
-#   dtb        : cat semua *.dtb di out/.../dts/vendor/qcom (urut nama)
+#   target     : dtbo.img, Image, dtbs
+#   dtb        : kona.dtb + kona-v2.dtb + kona-v2.1.dtb (3 varian SoC, urut)
 #
 # Pemakaian:
 #   ./toolkit/build.sh                     # resep upstream + optimasi 'safe'
@@ -178,19 +178,36 @@ make "${MAKE_ARGS[@]}" -j"$JOBS" dtbo.img
 say "build Image"
 make "${MAKE_ARGS[@]}" -j"$JOBS" Image
 
+say "build dtbs"
+make "${MAKE_ARGS[@]}" -j"$JOBS" dtbs || warn "target dtbs gagal sebagian, lanjut dengan apa yang ada"
+
 BOOT_DIR="$OUT_DIR/arch/arm64/boot"
 DTS_DIR="$BOOT_DIR/dts/vendor/qcom"
 IMG="$BOOT_DIR/Image"
 [ -f "$IMG" ] || die "Image tidak dihasilkan — cek error di atas"
-
 [ -d "$DTS_DIR" ] || die "direktori dts tidak ada: $DTS_DIR"
-find "$DTS_DIR" -maxdepth 1 -name '*.dtb' | sort > "$OUT_DIR/dtb.list"
-[ -s "$OUT_DIR/dtb.list" ] || die "tidak ada file .dtb di $DTS_DIR"
-NDTB="$(wc -l < "$OUT_DIR/dtb.list")"
-if [ "$NDTB" -gt 5 ]; then
-  warn "ada $NDTB file .dtb — normalnya hanya 3 (kona v1 / v2 / v2.1)."
-  warn "Biasanya karena pernah menjalankan 'make dtbs'. Bersihkan out/ lalu build ulang."
+
+# dtb untuk boot.img = 3 varian SoC kona, urut v1 -> v2 -> v2.1.
+# JANGAN pakai "semua *.dtb": `make dtbs` menghasilkan 40+ dtb board lain
+# (kona-mtp, kona-cdp, qrb5165, ...) yang akan merusak blob ini.
+BASE_DTBS="kona.dtb kona-v2.dtb kona-v2.1.dtb"
+: > "$OUT_DIR/dtb.list"
+for b in $BASE_DTBS; do
+  if [ -f "$DTS_DIR/$b" ]; then
+    echo "$DTS_DIR/$b" >> "$OUT_DIR/dtb.list"
+  else
+    warn "dtb tidak ditemukan: $b"
+  fi
+done
+
+if [ ! -s "$OUT_DIR/dtb.list" ]; then
+  warn "trio kona tidak ada — fallback ke semua kona*.dtb"
+  find "$DTS_DIR" -maxdepth 1 -name 'kona*.dtb' | sort > "$OUT_DIR/dtb.list"
 fi
+[ -s "$OUT_DIR/dtb.list" ] || die "tidak ada file .dtb sama sekali di $DTS_DIR"
+
+NDTB="$(wc -l < "$OUT_DIR/dtb.list")"
+[ "$NDTB" -eq 3 ] || warn "dtb yang digabung $NDTB file (normalnya 3)"
 cat $(cat "$OUT_DIR/dtb.list") > "$BOOT_DIR/dtb"
 
 ok "selesai"

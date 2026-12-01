@@ -108,7 +108,15 @@ make -j$(nproc) O=out ARCH=arm64 CC=clang LD=ld.lld AS=llvm-as AR=llvm-ar \
      CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
      LLVM=1 LLVM_IAS=1 dtbo.img
 make ... Image
-cat $(find out/arch/arm64/boot/dts/vendor/qcom -name '*.dtb' | sort) > out/arch/arm64/boot/dtb
+make -j$(nproc) O=out ARCH=arm64 \
+  CC=clang LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm \
+  OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+  CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+  LLVM=1 LLVM_IAS=1 dtbs
+cat out/arch/arm64/boot/dts/vendor/qcom/kona.dtb \
+    out/arch/arm64/boot/dts/vendor/qcom/kona-v2.dtb \
+    out/arch/arm64/boot/dts/vendor/qcom/kona-v2.1.dtb \
+    > out/arch/arm64/boot/dtb
 ```
 
 Perhatikan: target-nya **`Image`** (tidak dikompres) + `dtbo.img` + `dtb` hasil `cat`,
@@ -191,7 +199,15 @@ make -j$(nproc) O=out ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   LLVM=1 LLVM_IAS=1 Image
 
-cat $(find out/arch/arm64/boot/dts/vendor/qcom -name '*.dtb' | sort) > out/arch/arm64/boot/dtb
+make -j$(nproc) O=out ARCH=arm64 \
+  CC=clang LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm \
+  OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+  CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+  LLVM=1 LLVM_IAS=1 dtbs
+cat out/arch/arm64/boot/dts/vendor/qcom/kona.dtb \
+    out/arch/arm64/boot/dts/vendor/qcom/kona-v2.dtb \
+    out/arch/arm64/boot/dts/vendor/qcom/kona-v2.1.dtb \
+    > out/arch/arm64/boot/dtb
 ```
 
 Output:

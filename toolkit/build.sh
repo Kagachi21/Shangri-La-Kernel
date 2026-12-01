@@ -99,11 +99,30 @@ if [ ! -x "$TC_DIR/bin/clang" ] && [ ! -x "$TC_DIR/clang" ]; then
   command -v jq   >/dev/null || die "jq tidak ada (apt install jq)"
   command -v zstd >/dev/null || warn "zstd tidak ada, tar --zstd mungkin gagal (apt install zstd)"
   mkdir -p "$TC_DIR"
-  ASSET_URL="$(curl -fsSL https://api.github.com/repos/Neutron-Toolchains/clang-build-catalogue/releases/latest \
-    | jq -r '.assets[] | select(.name | endswith(".tar.zst")) | .browser_download_url' | head -n1)"
-  [ -n "$ASSET_URL" ] || die "tidak menemukan rilis Neutron clang"
-  curl -L "$ASSET_URL" | tar --zstd -x -C "$TC_DIR" --strip-components=1 \
-    || die "ekstrak toolchain gagal"
+
+  # Rilis tetap: dipakai kalau GitHub API kena rate-limit (403 tanpa token).
+  # Diverifikasi 1 Des 2026 dari clang-build-catalogue releases/latest.
+  NEUTRON_FALLBACK="https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/06092026/neutron-clang-06092026.tar.zst"
+
+  ASSET_URL=""
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  else
+    AUTH=()
+    warn "GITHUB_TOKEN tidak diset — API publik gampang kena 403"
+  fi
+  ASSET_URL="$(curl -fsSL --max-time 30 "${AUTH[@]}" \
+    https://api.github.com/repos/Neutron-Toolchains/clang-build-catalogue/releases/latest 2>/dev/null \
+    | jq -r '.assets[]? | select(.name | endswith(".tar.zst")) | .browser_download_url' 2>/dev/null \
+    | head -n1)" || true
+
+  case "$ASSET_URL" in
+    ""|null) warn "API GitHub gagal — pakai rilis tetap 06092026"; ASSET_URL="$NEUTRON_FALLBACK" ;;
+  esac
+  say "toolchain   : $(basename "$ASSET_URL")"
+
+  curl -fL --retry 3 --retry-delay 5 "$ASSET_URL" | tar --zstd -x -C "$TC_DIR" --strip-components=1 \
+    || die "unduh/ekstrak toolchain gagal: $ASSET_URL"
 fi
 TC_BIN="$TC_DIR/bin"; [ -x "$TC_BIN/clang" ] || TC_BIN="$TC_DIR"
 export PATH="$TC_BIN:$PATH"

@@ -77,17 +77,23 @@ jobs:
             "$KERNEL_REPO" kernel
           echo "commit: $(git -C kernel rev-parse --short HEAD)"
 
-      # Toolchain Neutron ~500 MB; cache supaya build berikutnya cepat.
+      # Toolchain Neutron ~78 MB; cache supaya build berikutnya tidak unduh ulang.
+      # Key memakai tag rilis, bukan "v1" — kalau rilis di-pin berganti, key ikut ganti.
       - name: Cache Neutron clang
         id: tc
         uses: actions/cache@v4
         with:
           path: ~/tc/clang
-          key: neutron-clang-${{ runner.os }}-v1
+          key: neutron-clang-06092026-${{ runner.os }}
+          restore-keys: |
+            neutron-clang-
 
       - name: Build
         env:
           CLANG_DIR: /home/runner/tc/clang
+          # Tanpa token, api.github.com dibatasi 60 req/jam per IP dan runner
+          # bersama sering kena 403 saat mencari rilis Neutron terbaru.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           args=(--device "$DEVICE" --opt "$OPT")
           [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")

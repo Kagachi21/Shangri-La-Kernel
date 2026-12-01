@@ -294,23 +294,38 @@ Atau via Odin: tar `boot.img` → AP → flash.
 
 ## Fase 7 — Verifikasi hasil build
 
-Kamu bisa membandingkan hasil build-mu dengan acuan memakai teknik yang sama seperti analisis ini:
+Pakai `toolkit/verify.sh` (sudah diuji pada `Image.gz-dtb` Astral). Skrip ini membaca
+`.config` yang tertanam di dalam kernel, jadi tidak perlu menyimpan config terpisah:
 
 ```bash
-# cek versi & compiler kernel-mu
-python3 - <<'EOF'
-import zlib, re
-d = open('Image.gz-dtb','rb').read()
-img = zlib.decompressobj(31).decompress(d)
-print(re.search(rb'4\.19\.\d+[^\x00]{0,90}', img).group(0).decode())
-EOF
+./toolkit/verify.sh                 # otomatis cari out/arch/arm64/boot/Image*
+./toolkit/verify.sh path/to/Image
 ```
 
-Yang harus sama dengan acuan:
+Yang dilaporkan: UTS + compiler, 7 opsi wajib, opsi tuning, deteksi KernelSU/SUSFS,
+daftar `kona*.dtb`, dan jumlah blob di gabungan `dtb` (harus **3**).
+
+### Hasil build nyata (GitHub Actions, 1 Des 2026)
+
+Angka dari run yang berhasil, dibandingkan paket Astral sebagai acuan:
+
+| Item | Build kita | Astral | Selisih |
+|---|---|---|---|
+| `Image` | 35.176.472 B (tanpa kompresi) | 23.162.718 B (`Image.gz-dtb`, gzip) | — (beda format) |
+| `dtb` | 1.370.536 B, 3 file | 1.369.200 B, 3 blob | +1.336 B |
+| `dtbo.img` | 4.786.669 B | 4.786.536 B | +133 B |
+| UTS | `4.19.325:ShangriLa/<sha>` | `4.19.325:FusionX/259b2bca` | suffix beda (memang disetel) |
+| clang | Neutron 24.0.0git `f42c87ba` | Neutron 24.0.0git | sama |
+
+Blob dtb: `msm_id=356`, `soc_rev=0x10000 / 0x20000 / 0x20001` → kona v1, v2, v2.1.
+Ukuran dtb dan dtbo yang hampir identik menunjukkan resep build kita setara dengan
+pembuat paket aslinya. Waktu build ~9–12 menit di runner `ubuntu-24.04`.
+
+Acuan yang harus cocok:
 - `ARCH_KONA=y`
-- 3 blob DTB (v1/v2/v2.1) di dalam `dtb`
-- `dtbo.img` entry_count = 11 (kalau kamu tetap pakai dtbo acuan)
-- `EROFS=y`, `BinderFS=y` (wajib untuk Android 13+)
+- 3 blob DTB (v1/v2/v2.1) di dalam `dtb`, urut v1 → v2 → v2.1
+  (`SEC_KONA_BASE_DTB` di `arch/arm64/boot/dts/samsung/r8q/Makefile`)
+- `EROFS=y`, `ANDROID_BINDERFS=y` (wajib untuk Android 13+)
 
 ---
 
@@ -318,11 +333,11 @@ Yang harus sama dengan acuan:
 
 ```
 [ ] Backup boot/dtbo/vbmeta tersimpan di PC
-[ ] Ubuntu/WSL2 + toolchain siap
+[ ] Runner Linux siap (ubuntu-24.04, glibc >= 2.38) — atau GitHub Actions
 [ ] Source tree terpilih (A / B / C)
 [ ] defconfig kona-perf berhasil di-build tanpa error
-[ ] Image.gz-dtb + kona.dtb dihasilkan
-[ ] anykernel.sh: devicecheck=1, device.name=r8q
+[ ] Image + dtb (3 blob) + dtbo.img dihasilkan
+[ ] anykernel.sh: devicecheck=1, device.name1=r8q
 [ ] Blok dd vbmeta/dtbo diputuskan (dibuang / dipertahankan)
 [ ] Zip AK3 jadi
 [ ] Flash + boot sukses

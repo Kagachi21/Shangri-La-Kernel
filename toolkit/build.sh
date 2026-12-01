@@ -108,6 +108,14 @@ fi
 TC_BIN="$TC_DIR/bin"; [ -x "$TC_BIN/clang" ] || TC_BIN="$TC_DIR"
 export PATH="$TC_BIN:$PATH"
 command -v clang >/dev/null || die "clang tidak ada di PATH setelah setup toolchain"
+
+# clang bisa ADA tapi TIDAK BISA JALAN (mis. glibc runner terlalu lama).
+# Tanpa cek ini, build lanjut lalu mati di fixdep dengan error yang menyesatkan.
+if ! clang --version >/dev/null 2>&1; then
+  die "toolchain tidak bisa dijalankan: $(clang --version 2>&1 | head -2 | tr '\n' ' ')
+Biasanya glibc runner terlalu lama (Neutron clang butuh >= 2.38).
+Pakai runner ubuntu-24.04, atau tunjuk CLANG_DIR ke toolchain lain."
+fi
 say "clang       : $(clang --version | head -1)"
 
 # ----------------------------------------------------------------- fragment

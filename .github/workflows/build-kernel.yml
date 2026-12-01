@@ -44,7 +44,8 @@ env:
 jobs:
   build:
     name: build ${{ inputs.device || 'r8q' }}
-    runs-on: ubuntu-22.04
+    # WAJIB 24.04: Neutron clang butuh glibc >= 2.38 (22.04 hanya punya 2.35).
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     steps:
@@ -66,6 +67,9 @@ jobs:
             build-essential bc bison flex libssl-dev libelf-dev \
             zip unzip git curl jq zstd python3 cpio rsync \
             device-tree-compiler gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          echo "--- lingkungan host ---"
+          ldd --version | head -1
+          gcc --version | head -1
 
       - name: Clone source kernel
         run: |

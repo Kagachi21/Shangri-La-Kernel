@@ -10,14 +10,29 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
-IMG="${1:-$OUT_DIR/arch/arm64/boot/Image.gz-dtb}"
 PY="$(command -v python3 || command -v python)"
+
+# Upstream menghasilkan `Image` TIDAK dikompres (Astral mengirim Image.gz-dtb).
+# Terima keduanya, jangan asumsikan salah satu.
+IMG="${1:-}"
+if [ -z "$IMG" ]; then
+  for c in "$OUT_DIR/arch/arm64/boot/Image" "$OUT_DIR/arch/arm64/boot/Image.gz-dtb"; do
+    if [ -f "$c" ]; then IMG="$c"; break; fi
+  done
+fi
 
 RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; CYN=$'\033[36m'; RST=$'\033[0m'
 FAIL=0
 
-[ -f "$IMG" ] || { echo "${RED}[!]${RST} tidak ada: $IMG"; exit 1; }
-
+[ -f "$IMG" ] || { echo "${RED}[!]${RST} tidak ada Image di $OUT_DIR/arch/arm64/boot/"; exit 1; }
+echo "${CYN}== berkas hasil ==${RST}"
+printf '  %-12s %s (%s bytes)\n' "image" "$(basename "$IMG")" "$(stat -c%s "$IMG")"
+for f in dtb dtbo.img; do
+  p="$OUT_DIR/arch/arm64/boot/$f"
+  if [ -f "$p" ]; then printf '  %-12s %s (%s bytes)\n' "$f" "ada" "$(stat -c%s "$p")"
+  else printf '  %-12s %s\n' "$f" "${YEL}tidak ada${RST}"; fi
+done
+echo
 echo "${CYN}== identitas kernel ==${RST}"
 "$PY" "$HERE/lib/extract.py" version "$IMG" | sed 's/^/  /'
 
@@ -37,7 +52,8 @@ echo
 echo "${CYN}== opsi tuning (informasi) ==${RST}"
 for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG; do
   line="$("$PY" "$HERE/lib/extract.py" check "$IMG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
-  [ -n "$line" ] && printf '  %s\n' "$line"
+  # 'if' bukan '&&' — dengan set -e, '[ -n "" ] && ...' akan mematikan skrip
+  if [ -n "$line" ]; then printf '  %s\n' "$line"; fi
 done
 
 echo
@@ -61,7 +77,20 @@ for d in "$OUT_DIR/arch/arm64/boot/dts/vendor/qcom" "$OUT_DIR/arch/arm64/boot/dt
     FOUND=1
   done
 done
-[ "$FOUND" = 0 ] && echo "  (tidak ada — paket akan memakai dtb dari template)"
+if [ "$FOUND" = 0 ]; then
+  echo "  (tidak ada — paket akan memakai dtb dari template)"
+fi
+
+# boot.img butuh gabungan 3 varian SoC; 1 blob = salah satu revisi kona hilang.
+DTB_OUT="$OUT_DIR/arch/arm64/boot/dtb"
+if [ -f "$DTB_OUT" ]; then
+  NB="$("$PY" "$HERE/lib/extract.py" dtb "$DTB_OUT" 2>/dev/null | grep -c 'blob [0-9]' || true)"
+  if [ "${NB:-0}" = 3 ]; then
+    echo "  ${GRN}-> gabungan dtb: 3 blob (kona v1 + v2 + v2.1) OK${RST}"
+  else
+    echo "  ${YEL}-> gabungan dtb: ${NB:-0} blob, normalnya 3${RST}"
+  fi
+fi
 
 echo
 if [ "$FAIL" = 1 ]; then

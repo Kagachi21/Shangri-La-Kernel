@@ -180,20 +180,21 @@ case "$OPT" in
 esac
 
 # -------------------------------------------------------------------- build
-# Urutan penting. arch/arm64/boot/Makefile menghitung DTBO_OBJS dengan
-#   DTBO_OBJS := $(shell find $(obj)/dts/ -name \*.dtbo)
-# saat make di-parse. Kalau `dtbo.img` dijalankan lebih dulu di tree bersih,
-# daftar itu KOSONG dan dtbo.img jadi image tanpa entri. Jadi `dtbs` dulu.
-# `Image` didahulukan supaya kegagalan dtbo/dtbs tidak menghanguskan kernel.
+# Catatan urutan (diverifikasi dari log CI, bukan asumsi):
+#   `make dtbo.img` SUDAH membangun `dtbs` lebih dulu — log menunjukkan
+#   kona.dtb / kona-v2.dtb / kona-v2.1.dtb + semua overlay di-DTC sebelum
+#   DTBOIMG. Jadi keduanya tidak perlu diurutkan manual.
+# `Image` tetap didahulukan supaya masalah device-tree tidak menghanguskan
+# hasil kompilasi kernel yang sudah jadi.
 say "build Image"
 make "${MAKE_ARGS[@]}" -j"$JOBS" Image
 
-say "build dtbs (base kona + overlay dtbo)"
-make "${MAKE_ARGS[@]}" -j"$JOBS" dtbs || warn "target dtbs gagal sebagian, lanjut dengan apa yang ada"
-
-say "build dtbo.img"
+say "build dtbo.img (+ dtbs sebagai prasyaratnya)"
 make "${MAKE_ARGS[@]}" -j"$JOBS" dtbo.img \
-  || warn "dtbo.img gagal — tidak fatal, package.sh membuang dtbo secara default"
+  || warn "dtbo.img gagal — package.sh membuang dtbo secara default, lanjut"
+
+say "build dtbs"
+make "${MAKE_ARGS[@]}" -j"$JOBS" dtbs || warn "target dtbs gagal sebagian, lanjut dengan apa yang ada"
 
 BOOT_DIR="$OUT_DIR/arch/arm64/boot"
 DTS_DIR="$BOOT_DIR/dts/vendor/qcom"

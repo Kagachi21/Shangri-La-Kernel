@@ -27,6 +27,14 @@ CONFIG_TCP_CONG_BBR=y
 CONFIG_NET_SCHED=y
 CONFIG_NET_SCH_FQ=y
 CONFIG_NET_SCH_FQ_CODEL=y
+# CONFIG_DEFAULT_TCP_CONG="bbr" SAJA TIDAK CUKUP.
+# Di net/ipv4/Kconfig, DEFAULT_TCP_CONG adalah string TURUNAN dari choice
+# DEFAULT_BIC / DEFAULT_CUBIC / ... / DEFAULT_BBR. olddefconfig akan mengisi
+# ulang string itu dari choice (di tree ini hasilnya "westwood") dan menimpa
+# nilai yang kita tulis. Yang harus diset adalah SIMBOL CHOICE-nya:
+CONFIG_DEFAULT_BBR=y
+# CONFIG_DEFAULT_WESTWOOD is not set
+# CONFIG_DEFAULT_CUBIC is not set
 CONFIG_DEFAULT_TCP_CONG="bbr"
 
 # 4. Governor default: schedutil, bukan performance.

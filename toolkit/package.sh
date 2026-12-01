@@ -58,7 +58,9 @@ done
 [ -f "$TEMPLATE_ZIP" ] || die "template zip tidak ada: $TEMPLATE_ZIP"
 if [ -z "$KERNEL" ]; then
   for c in "$OUT_DIR/arch/arm64/boot/Image" "$OUT_DIR/arch/arm64/boot/Image.gz-dtb"; do
-    [ -f "$c" ] && { KERNEL="$c"; break; }
+    # 'if', bukan '[ ] && { }': dengan set -e, kandidat pertama yang tidak ada
+    # akan mematikan skrip sebelum sempat mencoba kandidat kedua.
+    if [ -f "$c" ]; then KERNEL="$c"; break; fi
   done
 fi
 [ -n "$KERNEL" ] && [ -f "$KERNEL" ] || die "kernel tidak ada di $OUT_DIR/arch/arm64/boot (jalankan build.sh dulu)"
@@ -82,31 +84,52 @@ cp -f "$KERNEL" "$WORK/$KNAME"
 say "        disimpan sebagai $KNAME"
 
 # ------------------------------------------------------------------ dtb
+# Urutan blob HARUS kona v1 -> v2 -> v2.1, sama seperti
+#   SEC_KONA_BASE_DTB := $(QCOM_DTB)/kona.dtb $(QCOM_DTB)/kona-v2.dtb $(QCOM_DTB)/kona-v2.1.dtb
+# di arch/arm64/boot/dts/samsung/r8q/Makefile. `find | sort` memberi urutan
+# terbalik (v2.1, v2, v1) karena "kona-v2.1" < "kona-v2" < "kona" secara leksikal.
+BASE_ORDER=(kona.dtb kona-v2.dtb kona-v2.1.dtb)
+
 resolve_dtb() {
   if [ "$DTB" != "auto" ]; then
     [ -f "$DTB" ] || die "dtb tidak ada: $DTB"
     echo "$DTB"; return
   fi
-  local found=""
-  for d in "$OUT_DIR/arch/arm64/boot/dts/vendor/qcom" "$OUT_DIR/arch/arm64/boot/dts/qcom"; do
-    [ -d "$d" ] || continue
-    found="$(find "$d" -maxdepth 1 -name 'kona*.dtb' | sort)"
-    [ -n "$found" ] && break
+
+  # build.sh sudah menggabungkan ketiganya dengan urutan benar.
+  local assembled="$OUT_DIR/arch/arm64/boot/dtb"
+  if [ -f "$assembled" ]; then
+    say "  pakai gabungan dari build.sh (urutan sudah benar)" >&2
+    echo "$assembled"; return
+  fi
+
+  local d="" cand
+  for cand in "$OUT_DIR/arch/arm64/boot/dts/vendor/qcom" "$OUT_DIR/arch/arm64/boot/dts/qcom"; do
+    if [ -d "$cand" ]; then d="$cand"; break; fi
   done
-  if [ -z "$found" ]; then
-    warn "tidak ada kona*.dtb di out/ -> memakai dtb dari template (sudah terbukti boot)"
+  if [ -z "$d" ]; then
+    warn "direktori dts tidak ada -> memakai dtb dari template (sudah terbukti boot)"
     echo "__TEMPLATE__"; return
   fi
-  local tmp="$WORK/dtb.concat"
+
+  local tmp="$WORK/dtb.concat" f any=0
   : > "$tmp"
-  while read -r f; do
-    cat "$f" >> "$tmp"
-    say "  + $(basename "$f")" >&2
-  done <<< "$found"
+  for f in "${BASE_ORDER[@]}"; do
+    if [ -f "$d/$f" ]; then
+      cat "$d/$f" >> "$tmp"
+      say "  + $f" >&2
+      any=1
+    fi
+  done
+  if [ "$any" = 0 ]; then
+    warn "trio kona tidak ada di $d -> memakai dtb dari template"
+    echo "__TEMPLATE__"; return
+  fi
   echo "$tmp"
 }
 
 RESOLVED="$(resolve_dtb)"
+[ -n "$RESOLVED" ] || die "gagal menentukan dtb (lihat pesan di atas)"
 if [ "$RESOLVED" != "__TEMPLATE__" ]; then
   cp -f "$RESOLVED" "$WORK/dtb"
   say "dtb : digabung dari hasil build"
@@ -138,6 +161,9 @@ for p in sys.argv[1:]:
 
 # ------------------------------------------------------------------- zip
 mkdir -p "$(dirname "$OUTZIP")"
+# WAJIB absolut: di bawah ini skrip 'cd "$WORK"' sebelum memanggil zip,
+# path relatif seperti dist/x.zip jadi tidak bisa ditulis (zip error 15).
+OUTZIP="$(cd "$(dirname "$OUTZIP")" && pwd)/$(basename "$OUTZIP")"
 [ -f "$OUTZIP" ] && "$PY" -c "import os,sys; os.remove(sys.argv[1])" "$OUTZIP"
 if command -v zip >/dev/null; then
   ( cd "$WORK" && zip -q -r -9 "$OUTZIP" . -x '.*' )

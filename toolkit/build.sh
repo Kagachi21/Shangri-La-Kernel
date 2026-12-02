@@ -239,6 +239,7 @@ if [ -n "$LOCALVER_OVERRIDE" ]; then
   make "${MAKE_ARGS[@]}" olddefconfig
 fi
 
+APPLIED_FRAGMENTS=()
 apply_fragment() {
   local f="$1"
   [ -f "$f" ] || die "fragment tidak ada: $f"
@@ -246,6 +247,7 @@ apply_fragment() {
   bash "$KERNEL_DIR/scripts/kconfig/merge_config.sh" -m -O "$OUT_DIR" \
     "$OUT_DIR/.config" "$f" >/dev/null
   make "${MAKE_ARGS[@]}" olddefconfig
+  APPLIED_FRAGMENTS+=("$f")
 }
 
 apply_opt() {
@@ -263,6 +265,42 @@ esac
 if [ "$DO_SUSFS" = 1 ]; then
   apply_fragment "$HERE/configs/susfs.fragment"
 fi
+
+# --------------------------------------------------- cek config hasil merge
+# Fragment bisa "hilang" tanpa suara: simbol tidak ada di Kconfig, dependency
+# tidak terpenuhi, atau ditimpa fragment lain. Tanpa cek ini kita baru tahu
+# setelah 30 menit kompilasi. Contoh nyata: CONFIG_UCLAMP_BUCKETS_COUNT=5
+# ditolak karena range-nya 5..20 dan Samsung sudah pakai 20.
+check_effective() {
+  local f line sym val got bad=0 n=0
+  for f in "${APPLIED_FRAGMENTS[@]}"; do
+    [ -f "$f" ] || continue
+    while IFS= read -r line; do
+      case "$line" in
+        "CONFIG_"*"="*)
+          sym="${line%%=*}"; val="${line#*=}" ;;
+        "# CONFIG_"*" is not set")
+          sym="${line#\# }"; sym="${sym% is not set}"; val="is not set" ;;
+        *) continue ;;
+      esac
+      n=$((n + 1))
+      got="$(grep -m1 -e "^$sym=" -e "^# $sym is not set$" "$OUT_DIR/.config" || true)"
+      if [ "$val" = "is not set" ]; then
+        [ "$got" = "# $sym is not set" ] || { warn "config $(basename "$f"): $sym dimatikan -> '${got:-<tidak ada>}'"; bad=1; }
+      else
+        got="${got#*=}"
+        [ "$got" = "$val" ] || { warn "config $(basename "$f"): $sym=$val -> jadi '${got:-<tidak ada>}'"; bad=1; }
+      fi
+    done < "$f"
+  done
+  if [ "$bad" = 0 ]; then
+    ok "semua $n flag fragment berlaku apa adanya"
+  else
+    warn "ada flag fragment yang tidak berlaku — lihat baris di atas"
+  fi
+  return 0
+}
+check_effective
 
 # -------------------------------------------------------------------- build
 # Catatan urutan (diverifikasi dari log CI, bukan asumsi):

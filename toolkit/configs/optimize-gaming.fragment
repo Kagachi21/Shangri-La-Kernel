@@ -1,17 +1,35 @@
 # Profil gaming: latensi rendah + throughput tinggi, tanpa overclock.
 # Semua simbol diverifikasi ada di tree 4.19.325 ini (lihat Kconfig masing-masing).
 #
+# Catatan: beberapa hal yang biasanya disebut "optimasi gaming" ternyata SUDAH
+# aktif di tree ini lewat kona-perf_defconfig / kona-sec-common.config, jadi
+# tidak diulang di sini:
+#   CONFIG_LRU_GEN=y + CONFIG_LRU_GEN_ENABLED=y   (MGLRU aktif sejak boot)
+#   CONFIG_UCLAMP_TASK=y, CONFIG_UCLAMP_TASK_GROUP=y, BUCKETS_COUNT=20
+#   CONFIG_SCHED_MC=y, CONFIG_PSI=y
+#   CONFIG_CPU_EVENT_BOOST (default y -> input/frame-ready boost jalan)
+#
 # CPU / scheduler
 CONFIG_UCLAMP_TASK=y
 CONFIG_UCLAMP_TASK_GROUP=y
-CONFIG_UCLAMP_BUCKETS_COUNT=5
+# JANGAN turunkan UCLAMP_BUCKETS_COUNT: rentangnya 5..20, makin besar makin halus
+# granulasi clamp. Samsung sudah pakai 20 (maksimum). Memaksa 5 = presisi turun.
 CONFIG_CPU_BOOST=y
-CONFIG_MSM_PERFORMANCE=y
+CONFIG_CPU_EVENT_BOOST=y
 CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+#
+# JANGAN nyalakan CONFIG_MSM_PERFORMANCE.
+# Driver itu (#include <linux/sched/core_ctl.h>) tidak bisa dikompilasi di tree
+# ini: core_ctl sudah dihapus, header-nya tidak ada di mana pun. Terbukti di
+# run 46933208180 -> "fatal error: 'linux/sched/core_ctl.h' file not found".
+# Kconfig-nya sendiri default n, artinya Samsung juga mematikannya.
 #
 # Memori / I/O
 CONFIG_PSI=y
 CONFIG_IOSCHED_BFQ=y
+# zstd: rasio kompresi ~30% lebih baik dari lzo-rle -> lebih banyak app yang
+# selamat di background saat pindah game. Kompresi lebih lambat, tapi
+# dekompresi setara. Kalau lebih suka latensi tulis minimum, pakai LZ4.
 CONFIG_ZRAM_DEF_COMP_ZSTD=y
 #
 # Network: BBR + fq/cake untuk ping rendah saat game online
@@ -28,3 +46,4 @@ CONFIG_NET_SCH_CAKE=y
 # CONFIG_KFENCE is not set
 # CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
 # CONFIG_SLUB_DEBUG is not set
+

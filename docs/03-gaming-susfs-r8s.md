@@ -1,0 +1,106 @@
+# 03 — Implementasi gabungan: gaming + SUSFS + r8s
+
+Dokumen ini mencatat apa yang benar-benar diimplementasikan dari tiga sumber
+yang diberikan, dan apa yang **tidak** diklaim.
+
+## Sumber yang dipakai
+
+| Sumber | Yang diambil | Yang tidak diambil |
+|---|---|---|
+| `notkernel-oss/not_samsung.sm8250-4.19` (staging `a2655089`) | Base kernel 4.19.325, MGLRU, config Samsung, KernelSU | — |
+| `astral-kernel-r8q` | Resep dtb 3 blob (kona v1/v2/v2.1), struktur AK3, hardening installer | dtbo/vbmeta yang menimpa partisi |
+| `Shadow-One-UI-20261028` | SUSFS, devicecheck multi-varian, ide cmdline per-ROM | `dd` ke vbmeta/dtbo, `Image.gz` terkompresi |
+
+## SUSFS — status: eksperimental, default OFF
+
+Percobaan pertama (run `46931734475`) membuktikan satu hal penting:
+**sKernelSU `v3.3.1+63` memakai ABI SUSFS v2.x**, sedangkan patch kernel
+4.19 yang tersedia di `susfs4ksu` masih **v1.5.5**. Gejalanya:
+
+```
+drivers/kernelsu/supercall/supercall.c:96: error:
+  use of undeclared identifier 'SUSFS_MAGIC'
+... 'CMD_SUSFS_ADD_SUS_PATH_LOOP', 'susfs_show_variant',
+    'susfs_get_enabled_features', 'susfs_add_sus_path_loop' ...
+```
+
+Karena itu:
+
+- Build default **tanpa SUSFS** (`DO_SUSFS=0`), KernelSU tetap aktif.
+- `--susfs` / workflow input `susfs` disediakan untuk eksperimen, tetapi
+  akan gagal compile sampai ada patch ABI v2.x untuk 4.19.
+- Patch `toolkit/susfs/50_add_susfs_in_kernel-4.19-samsung.patch` dan
+  `configs/susfs.fragment` tetap disimpan; keduanya sudah lolos
+  `git apply --check` dan siap dipakai setelah ABI-nya cocok.
+
+Yang sudah dilakukan (tetap berguna untuk porting nanti):
+
+- KernelSU dinaikkan dari `v3.3.0-25` ke `v3.3.1+63`.
+- Patch kernel-side v1.5.5 diadaptasi ke tree Samsung ini:
+  `vfs_create_mount()`, `clone_mnt()` dengan `alloc_vfsmnt(name, spoof, id)`,
+  dan field KABI 8 untuk `susfs_last_fake_mnt_id`.
+- `susfs_init()` didaftarkan lewat `late_initcall()`.
+- Bug Makefile sKernelSU (`$(info ...) found!`) diperbaiki saat setup.
+
+## Profil `gaming`
+
+`--opt gaming` = `safe` + `extra` + `optimize-gaming.fragment`:
+
+| Area | Setelan |
+|---|---|
+| CPU | `schedutil` default, `CPU_BOOST`, `CPU_EVENT_BOOST` (input + frame-ready), UCLAMP (20 bucket dari Samsung) |
+| GPU | `msm-adreno-tz` (default Qualcomm), tanpa overclock |
+| I/O | BFQ |
+| Memori | PSI, ZRAM zstd, MGLRU aktif sejak boot (`LRU_GEN_ENABLED=y`) |
+| Network | BBR default, fq + fq_codel + CAKE |
+| Debug | SCHEDSTATS / DEBUG_INFO / KFENCE / SLUB_DEBUG / init-on-alloc off |
+
+Tidak ada overclock CPU/GPU, tidak ada perubahan tegangan, dan thermal stock
+tetap aktif. Ini bukan replika RedMagic 11 Pro (perangkat itu punya fan aktif,
+layar 165 Hz, dan tuning hardware); ini tuning kernel-side yang aman.
+
+### Yang ternyata sudah aktif (jadi tidak diubah)
+
+Dicek langsung di `kona-perf_defconfig` / `kona-sec-common.config`, bukan diasumsikan:
+
+| Simbol | Nilai di tree | Arti |
+|---|---|---|
+| `CONFIG_LRU_GEN` + `LRU_GEN_ENABLED` | `y` | MGLRU sudah jadi default sejak boot |
+| `CONFIG_SCHED_MC` | `y` | load balancing multi-cluster aktif |
+| `CONFIG_UCLAMP_TASK` / `_TASK_GROUP` | `y` | uclamp aktif, `BUCKETS_COUNT=20` (maksimum) |
+| `CONFIG_PSI` | `y` | pressure stall info untuk lmkd |
+| `CONFIG_SCHED_WALT` | `y` | WALT (bukan CFS murni) — memang yang dipakai Android |
+
+### Dua koreksi dari hasil build
+
+1. **`CONFIG_MSM_PERFORMANCE=y` tidak bisa dipakai.** Run `46933208180` gagal:
+
+   ```
+   drivers/soc/qcom/msm_performance.c:20:10: fatal error:
+     'linux/sched/core_ctl.h' file not found
+   ```
+
+   `core_ctl.h` tidak ada di tree ini (core_ctl dihapus), dan Kconfig-nya
+   `default n` — Samsung sendiri mematikannya. Jadi simbol ini dibuang, bukan
+   dipaksa. Sekarang `build.sh` mencetak peringatan kalau flag fragment tidak
+   berlaku, supaya kejadian seperti ini kelihatan sebelum kompilasi panjang.
+
+2. **`UCLAMP_BUCKETS_COUNT` jangan diturunkan.** Rentangnya 5..20 dan makin
+   besar makin halus granulasi clamp. Samsung sudah pakai 20; memaksa 5 justru
+   menurunkan presisi boosting. Override itu dihapus.
+
+## Dukungan S20 FE 4G (`r8s`)
+
+- `r8s` = SM-G780**G** (Snapdragon 865). Config memakai `r8q` karena SoC sama.
+- Installer menerima `r8q`, `r8s`, `r8qxx`, `r8qxxx`.
+- **DTBO dan vbmeta tidak ditimpa** — tiap device tetap memakai DTBO firmware-nya
+  sendiri. Ini yang membuat satu kernel bisa dipakai di 4G dan 5G.
+- **Tidak didukung:** SM-G780**F** (Exynos 990) — SoC berbeda.
+
+## Peringatan
+
+- Kernel ini belum diuji boot di perangkat. Verifikasi hanya sampai build,
+  konfigurasi, dan struktur paket.
+- Backup `boot`, `vendor_boot`, `dtbo`, `vbmeta` sebelum flash.
+- SUSFS mengubah syscall/VFS; kalau ada ROM yang tidak mau boot, coba build
+  dengan `--no-susfs` untuk memisahkan penyebabnya.

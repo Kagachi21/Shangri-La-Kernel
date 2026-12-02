@@ -32,9 +32,9 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 7 | MGLRU | ✅ | `CONFIG_LRU_GEN=y` + `LRU_GEN_ENABLED=y` sudah aktif dari defconfig, diverifikasi di `out/.config` |
 | 8 | Swappiness 188 | ✅ | `toolkit/patches/0100-mm-swappiness-188.patch`; log CI: `mm/vmscan.c vm_swappiness = 188`. Bisa dimatikan `--no-swappiness` |
 | 9 | ccache | ✅ | Workflow pasang ccache + `actions/cache` 2 GB + `USE_CCACHE=1`; log CI: `[+] ccache aktif (ccache version 4.9.1)` |
-| 10 | GNU23 | ❌ | Makefile tree ini masih `-std=gnu11` (baris 378 dan 454). Tidak ada satupun dari kelima repo yang menyediakan migrasi GNU23. Mengganti flag ke `gnu23` pada 4.19 tidak bisa dijamin compile — tidak diklaim |
+| 10 | GNU23 | ❌ | Dicoba sungguhan (run `46992001844`) dengan mengganti `-std=gnu11` → `gnu23` di `KBUILD_HOSTCFLAGS`/`KBUILD_CFLAGS`. Gagal: `include/linux/stddef.h:11:2: error: expected identifier`, `:12:2`, `include/linux/types.h:33:17: error: redeclaration of C++ built-in type 'bool'` — C23 menjadikan `bool`/`true`/`false` keyword. Patch opsi ini sudah dicabut, tidak disisipkan ke build |
 | 11 | CIP 4.19.325-cip137 + backport Linux 5.10 | ❌ | Tidak ada penanda CIP di source maupun di `Image`; `grep CIP`/`cip137` negatif. Versi `4.19.325` memang sama, tapi itu bukan bukti CIP137 |
-| 12 | CFI ARM64 untuk vendor config | ❌ | `CONFIG_CFI_CLANG` hanya ada di `bengal-perf_defconfig` dan `lito-perf_defconfig`, **tidak** di kona/r8q. Mengaktifkannya di tree 4.19 yang tidak CFI-clean berisiko boot failure |
+| 12 | CFI ARM64 untuk vendor config | ⚠️ | Awalnya hanya di `bengal`/`lito`; sekarang tersedia opt-in `--cfi` (`cfi.fragment`: `CFI_CLANG=y` + `CFI_PERMISSIVE=y`, violation = warning bukan panic). Run `46992524996` **14/14 sukses**, 40 flag fragment berlaku, `Image` 39.761.944 B vs 35.256.344 B standar (+4,5 MB instrumentasi). Belum boot-test |
 | 13 | `zygoto_pid` | ❌ | Pencarian kode GitHub (`zygoto_pid`, `zygoto`) di kelima repo dan secara global: nol hasil yang relevan. Tidak ada patch yang bisa diambil |
 | 14 | ddr boost changes | ❌ | `grep ddr_boost|ddrboost` di `drivers/soc/qcom` tidak menemukan apa pun di tree ini maupun di repo yang diberikan |
 | 15 | kgsl timeout / kgsl adjustments | ❌ | Tidak ada diff atau commit yang bisa diidentifikasi dari sumber yang diberikan. Shadow-One juga tidak membawa penanda ini |

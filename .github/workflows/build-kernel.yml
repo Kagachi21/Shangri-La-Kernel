@@ -34,10 +34,6 @@ on:
         description: "Undervolt 2 OPP teratas GPU (ekperimental, belum boot-test)"
         type: boolean
         default: false
-      gnu23:
-        description: "Compile dengan -std=gnu23 (ekperimental)"
-        type: boolean
-        default: false
       cfi:
         description: "CFI clang + permissive (ekperimental)"
         type: boolean
@@ -63,7 +59,6 @@ env:
   SUSFS: ${{ inputs.susfs || 'false' }}
   GPU_OC: ${{ inputs.gpu_oc || 'false' }}
   GPU_UV: ${{ inputs.gpu_uv || 'false' }}
-  GNU23: ${{ inputs.gnu23 || 'false' }}
   CFI: ${{ inputs.cfi || 'false' }}
 
 jobs:
@@ -151,7 +146,6 @@ jobs:
           [ "$SUSFS" != "true" ] && args+=(--no-susfs)
           [ "$GPU_OC" = "true" ] && args+=(--gpu-oc)
           [ "$GPU_UV" = "true" ] && args+=(--gpu-uv)
-          [ "$GNU23" = "true" ] && args+=(--gnu23)
           [ "$CFI" = "true" ] && args+=(--cfi)
           USE_CCACHE=1 bash toolkit/build.sh "${args[@]}"
 
@@ -192,7 +186,7 @@ jobs:
             echo "| KernelSU | \`$KSU\` |"
             echo "| SUSFS | \`$SUSFS\` |"
             echo "| GPU OC / UV | \`$GPU_OC\` / \`$GPU_UV\` |"
-            echo "| GNU23 / CFI | \`$GNU23\` / \`$CFI\` |"
+            echo "| CFI | \`$CFI\` |"
             echo "| device | \`r8q, r8s, r8qxx, r8qxxx\` |"
             echo "| ukuran zip | $(du -h dist/*.zip | cut -f1) |"
             echo "| sha256 | \`$(sha256sum dist/*.zip | cut -d' ' -f1)\` |"

@@ -124,6 +124,21 @@ lewat `readl_relaxed(REG_VOLT_LUT)` di `drivers/cpufreq/qcom-cpufreq-hw.c`;
 tidak ada `opp-microvolt` CPU di device-tree. Detail lengkap ada di
 `docs/04-feature-audit.md`.
 
+## CFI (opt-in)
+
+`--cfi` menambah `CONFIG_CFI_CLANG=y` + `CONFIG_CFI_PERMISSIVE=y` lewat
+`toolkit/configs/cfi.fragment`. CFI butuh LTO (sudah aktif di profil `gaming`),
+dan mode permissive dipilih supaya violation hanya warning — bukan panic —
+kalau ada driver vendor yang tidak CFI-clean.
+
+Run `46992524996` sukses 14/14; `check_effective()` melaporkan 40 flag fragment
+berlaku, dan `Image` tumbuh dari 35.256.344 B menjadi 39.761.944 B (+4,5 MB)
+sesuai instrumentasi CFI. Masih perlu uji boot di perangkat.
+
+GNU23 **tidak** dijadikan opsi: run `46992001844` gagal dengan
+`stddef.h:11:2: expected identifier` dan `types.h:33:17: redeclaration of
+C++ built-in type 'bool'` — kernel 4.19 tidak C23-clean.
+
 ## Dukungan S20 FE 4G (`r8s`)
 
 - `r8s` = SM-G780**G** (Snapdragon 865). Config memakai `r8q` karena SoC sama.

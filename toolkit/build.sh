@@ -21,7 +21,6 @@
 #   ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
 #   ./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
 #   ./toolkit/build.sh --gpu-uv            # UV 2 corner OPP GPU (ekperimental)
-#   ./toolkit/build.sh --gnu23             # -std=gnu23 (ekperimental)
 #   ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
 #   ./toolkit/build.sh --no-ksu            # buang KernelSU
 #   DEVICE=r8q ./toolkit/build.sh -j8
@@ -60,9 +59,7 @@ DO_SWAPPINESS=1
 # tiap unit silikon hanya bisa dibuktikan di perangkat, bukan di runner.
 DO_GPU_OC=0
 DO_GPU_UV=0
-# Dua item changelog yang tidak ada di source: coba diterapkan sebagai patch/
-# fragment opt-in, bukan dipaksa ke build stabil.
-DO_GNU23=0
+# CFI dicoba sebagai fragment opt-in; GNU23 tidak — 4.19 tidak C23-clean.
 DO_CFI=0
 DO_SEC=1
 DO_CLEAN=0
@@ -88,7 +85,6 @@ while [ $# -gt 0 ]; do
     --no-swappiness) DO_SWAPPINESS=0; shift ;;
     --gpu-oc)       DO_GPU_OC=1; shift ;;
     --gpu-uv)       DO_GPU_UV=1; shift ;;
-    --gnu23)        DO_GNU23=1; shift ;;
     --cfi)          DO_CFI=1; shift ;;
     --ksu-ref)      KSU_REF="$2"; shift 2 ;;
     --no-sec)       DO_SEC=0; shift ;;
@@ -200,8 +196,6 @@ apply_patches() {
     case "$b" in
       0100-mm-swappiness-188.patch)
         if [ "$DO_SWAPPINESS" != 1 ]; then say "lewati: $b (--no-swappiness)"; continue; fi ;;
-      0200-gnu23.patch)
-        if [ "$DO_GNU23" != 1 ]; then say "lewati: $b (--gnu23 untuk aktif)"; continue; fi ;;
     esac
     say "apply patch: $b"
     patch -p1 -d "$KERNEL_DIR" --forward --no-backup-if-mismatch < "$p" >/dev/null \

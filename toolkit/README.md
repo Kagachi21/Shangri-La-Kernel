@@ -109,6 +109,7 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
 ./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
 ./toolkit/build.sh --gpu-uv            # UV 2 OPP GPU (ekperimental)
+./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
 ./toolkit/build.sh --ksu-ref v3.3.1+63 # pin versi KernelSU
 ./toolkit/build.sh --localversion ":Lycaon"
 DEVICE=r8s ./toolkit/build.sh          # target 4G (pakai fragment r8q)

@@ -123,6 +123,14 @@ if [ "$DO_KSU" = 1 ] && [ -e "$KSU_DIR/.git" ]; then
   fi
 fi
 
+# sKernelSU v3.3.1+ punya bug Makefile: `$(info ...) found!` menyisakan teks
+# " found!" di awal baris saat fs/susfs.c ada -> "missing separator".
+KSU_MK="$KSU_DIR/kernel/Makefile"
+if [ -f "$KSU_MK" ] && grep -q 'Version $(SUSFS_VERSION)) found!' "$KSU_MK"; then
+  sed -i 's#Version \$(SUSFS_VERSION)) found!#Version \$(SUSFS_VERSION) found!)#' "$KSU_MK"
+  ok "KernelSU Makefile: syntax info SUSFS diperbaiki"
+fi
+
 # Patch SUSFS sisi kernel (fs/susfs.c + hook di vfs/proc/overlayfs).
 # Patch ini sudah diadaptasi ke tree Samsung ini; kalau upstream berubah,
 # `patch` akan berhenti dengan jelas, bukan menghasilkan kernel rusak.

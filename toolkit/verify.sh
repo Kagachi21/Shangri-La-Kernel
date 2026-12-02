@@ -59,7 +59,7 @@ done
 
 echo
 echo "${CYN}== opsi tuning (informasi) ==${RST}"
-for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG; do
+for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG KSU_SUSFS; do
   line="$("$PY" "$HERE/lib/extract.py" check "$CFG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
   # 'if' bukan '&&' — dengan set -e, '[ -n "" ] && ...' akan mematikan skrip
   case "$line" in
@@ -74,8 +74,15 @@ SCAN="$("$PY" "$HERE/lib/extract.py" scan "$IMG")"
 echo "  $SCAN"
 if echo "$SCAN" | grep -q 'KernelSU: 0  susfs: 0'; then
   echo "  ${GRN}-> bersih, tanpa KernelSU/SUSFS${RST}"
+  if [ "${EXPECT_SUSFS:-0}" = 1 ]; then
+    echo "  ${RED}-> SUSFS diharapkan tapi tidak ditemukan di Image${RST}"
+    FAIL=1
+  fi
 else
   echo "  ${YEL}-> kernel ini TER-ROOT (KernelSU/SUSFS tertanam)${RST}"
+fi
+if [ "${EXPECT_SUSFS:-0}" = 1 ] && ! echo "$SCAN" | grep -q 'susfs: 0'; then
+  echo "  ${GRN}-> SUSFS terdeteksi${RST}"
 fi
 
 echo

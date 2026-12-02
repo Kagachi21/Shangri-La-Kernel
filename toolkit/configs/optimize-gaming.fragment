@@ -1,0 +1,30 @@
+# Profil gaming: latensi rendah + throughput tinggi, tanpa overclock.
+# Semua simbol diverifikasi ada di tree 4.19.325 ini (lihat Kconfig masing-masing).
+#
+# CPU / scheduler
+CONFIG_UCLAMP_TASK=y
+CONFIG_UCLAMP_TASK_GROUP=y
+CONFIG_UCLAMP_BUCKETS_COUNT=5
+CONFIG_CPU_BOOST=y
+CONFIG_MSM_PERFORMANCE=y
+CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+#
+# Memori / I/O
+CONFIG_PSI=y
+CONFIG_IOSCHED_BFQ=y
+CONFIG_ZRAM_DEF_COMP_ZSTD=y
+#
+# Network: BBR + fq/cake untuk ping rendah saat game online
+CONFIG_TCP_CONG_BBR=y
+CONFIG_DEFAULT_BBR=y
+CONFIG_DEFAULT_TCP_CONG="bbr"
+CONFIG_NET_SCH_FQ=y
+CONFIG_NET_SCH_FQ_CODEL=y
+CONFIG_NET_SCH_CAKE=y
+#
+# Buang overhead debug (produksi)
+# CONFIG_SCHEDSTATS is not set
+# CONFIG_DEBUG_INFO is not set
+# CONFIG_KFENCE is not set
+# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
+# CONFIG_SLUB_DEBUG is not set

@@ -22,22 +22,25 @@ def set_prop(text, key, value):
     return text.replace('properties() { \'', 'properties() { \'\n' + line, 1)
 
 
-def set_device(text, device):
-    """device.name1=<device>, sisanya dikomentari."""
+def set_device(text, devices):
+    """device.name1..N = daftar device; baris sisanya dikomentari."""
     lines = text.splitlines()
-    out, seen_first = [], False
+    out, idx = [], 0
     for ln in lines:
-        m = re.match(r'^(device\.name\d+)=(.*)$', ln)
+        m = re.match(r'^#?\s*(device\.name\d+)=(.*)$', ln)
         if m:
-            if not seen_first:
-                out.append('device.name1=%s' % device)
-                seen_first = True
+            if idx < len(devices):
+                out.append('device.name%d=%s' % (idx + 1, devices[idx]))
+                idx += 1
             else:
-                out.append('# %s  (dimatikan: kernel ini khusus %s)' % (ln, device))
+                out.append('# %s  (dimatikan: kernel ini untuk %s)'
+                           % (m.group(1) + '=' + m.group(2), ','.join(devices)))
         else:
             out.append(ln)
-    if not seen_first:
-        out.insert(0, 'device.name1=%s' % device)
+    # kalau jumlah device lebih banyak dari baris yang ada, tambahkan
+    while idx < len(devices):
+        out.append('device.name%d=%s' % (idx + 1, devices[idx]))
+        idx += 1
     return '\n'.join(out) + '\n'
 
 
@@ -53,7 +56,8 @@ def drop_block(text, image):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('path')
-    ap.add_argument('--device', default='r8q')
+    ap.add_argument('--device', default='r8q',
+                    help='satu atau beberapa codename, pisahkan dengan koma')
     ap.add_argument('--devicecheck', default='1', choices=['0', '1'])
     ap.add_argument('--drop-dtbo', action='store_true')
     ap.add_argument('--drop-vbmeta', action='store_true')
@@ -70,9 +74,10 @@ def main():
         changes.append('kernel.string -> %s' % a.label)
 
     if a.devicecheck != '0':
+        devices = [d.strip() for d in a.device.split(',') if d.strip()]
         text = set_prop(text, 'do.devicecheck', a.devicecheck)
-        text = set_device(text, a.device)
-        changes.append('do.devicecheck=1, device.name1=%s' % a.device)
+        text = set_device(text, devices)
+        changes.append('do.devicecheck=1, device.name=%s' % ','.join(devices))
     else:
         changes.append('devicecheck dibiarkan 0 (BERISIKO)')
 

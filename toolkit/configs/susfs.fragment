@@ -1,0 +1,16 @@
+# SUSFS untuk KernelSU (sKernelSU v3.3.1+)
+# Semua simbol di bawah ada di kernel/Kconfig milik sKernelSU.
+# Yang mahal/eksperimental sengaja dimatikan supaya tidak menambah overhead
+# dan tidak butuh hook tambahan yang belum diporting ke tree ini.
+CONFIG_KSU_SUSFS=y
+CONFIG_KSU_SUSFS_SUS_PATH=y
+CONFIG_KSU_SUSFS_SUS_MOUNT=y
+CONFIG_KSU_SUSFS_SUS_KSTAT=y
+CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
+CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+# CONFIG_KSU_SUSFS_ENABLE_LOG is not set
+# CONFIG_KSU_SUSFS_SUS_MAP is not set
+# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set
+# CONFIG_KSU_SUSFS_SUS_MEMFD is not set

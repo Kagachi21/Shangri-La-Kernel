@@ -14,8 +14,10 @@
 #
 # Pemakaian:
 #   ./toolkit/build.sh                     # resep upstream + optimasi 'safe'
+#   ./toolkit/build.sh --opt gaming        # profil gaming (safe+extra+gaming)
 #   ./toolkit/build.sh --opt extra         # optimasi tambahan
 #   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
+#   ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS
 #   ./toolkit/build.sh --no-ksu            # buang KernelSU
 #   DEVICE=r8q ./toolkit/build.sh -j8
 #
@@ -40,9 +42,11 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
 FRAGMENTS=()
 OPT="safe"
 DO_KSU=1
+DO_SUSFS=1
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""
+KSU_REF="${KSU_REF:-v3.3.1+63}"
 
 die() { printf '\033[31m[!]\033[0m %s\n' "$*" >&2; exit 1; }
 say() { printf '\033[36m[*]\033[0m %s\n' "$*"; }
@@ -57,7 +61,10 @@ while [ $# -gt 0 ]; do
     --localversion) LOCALVER_OVERRIDE="$2"; shift 2 ;;
     --opt)          OPT="$2"; shift 2 ;;
     --no-tuning)    OPT="off"; shift ;;
-    --no-ksu)       DO_KSU=0; shift ;;
+    --no-ksu)       DO_KSU=0; DO_SUSFS=0; shift ;;
+    --no-susfs)     DO_SUSFS=0; shift ;;
+    --susfs)        DO_SUSFS=1; shift ;;
+    --ksu-ref)      KSU_REF="$2"; shift 2 ;;
     --no-sec)       DO_SEC=0; shift ;;
     --clean)        DO_CLEAN=1; shift ;;
     --stock)        OPT="off"; shift ;;
@@ -67,8 +74,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$OPT" in
-  off|safe|extra) ;;
-  *) die "--opt harus salah satu dari: off, safe, extra" ;;
+  off|safe|extra|gaming) ;;
+  *) die "--opt harus salah satu dari: off, safe, extra, gaming" ;;
 esac
 
 # ------------------------------------------------------------------ prasyarat
@@ -79,6 +86,15 @@ esac
 KVER="$(sed -n 's/^VERSION = //p;s/^PATCHLEVEL = //p;s/^SUBLEVEL = //p' "$KERNEL_DIR/Makefile" | head -3 | paste -sd.)"
 say "kernel tree : $KERNEL_DIR  (Linux $KVER)"
 say "device      : $DEVICE"
+
+# S20 FE 4G (SM-G780G / r8s) memakai SoC kona yang sama dengan r8q.
+# Repo ini tidak punya vendor/samsung/r8s.config, jadi pakai config r8q;
+# perbedaan panel/touch/charging ada di DTBO milik firmware masing-masing
+# (dan sengaja TIDAK ditimpa oleh package.sh).
+SEC_DEVICE="$DEVICE"
+case "$DEVICE" in
+  r8s) SEC_DEVICE="r8q" ;;
+esac
 say "output      : $OUT_DIR"
 say "jobs        : $JOBS"
 
@@ -89,6 +105,35 @@ if [ -f "$KERNEL_DIR/.gitmodules" ] && [ ! -d "$KERNEL_DIR/KernelSU/kernel" ]; t
     || warn "submodule gagal — build KSU akan error, pakai --no-ksu"
 elif [ -d "$KERNEL_DIR/KernelSU/kernel" ]; then
   ok "submodule sudah ada"
+fi
+
+# KernelSU yang dipin repo (v3.3.0-25) belum punya glue SUSFS. Naikkan ke
+# tag yang punya menu KSU_SUSFS. Bisa dioverride lewat KSU_REF / --ksu-ref.
+KSU_DIR="$KERNEL_DIR/KernelSU"
+if [ "$DO_KSU" = 1 ] && [ -e "$KSU_DIR/.git" ]; then
+  CUR_KSU="$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || echo unknown)"
+  if [ "$CUR_KSU" != "$KSU_REF" ]; then
+    say "KernelSU: $CUR_KSU -> $KSU_REF"
+    git -C "$KSU_DIR" fetch --depth=1 origin "refs/tags/$KSU_REF:refs/tags/$KSU_REF" \
+      || git -C "$KSU_DIR" fetch --depth=1 origin tag "$KSU_REF" \
+      || die "gagal mengambil KernelSU $KSU_REF"
+    git -C "$KSU_DIR" checkout -q "$KSU_REF" || die "gagal checkout KernelSU $KSU_REF"
+  else
+    ok "KernelSU: $CUR_KSU"
+  fi
+fi
+
+# Patch SUSFS sisi kernel (fs/susfs.c + hook di vfs/proc/overlayfs).
+# Patch ini sudah diadaptasi ke tree Samsung ini; kalau upstream berubah,
+# `patch` akan berhenti dengan jelas, bukan menghasilkan kernel rusak.
+if [ "$DO_SUSFS" = 1 ]; then
+  [ "$DO_KSU" = 1 ] || die "SUSFS membutuhkan KernelSU (jangan pakai --no-ksu)"
+  SUSFS_PATCH="$HERE/susfs/50_add_susfs_in_kernel-4.19-samsung.patch"
+  [ -f "$SUSFS_PATCH" ] || die "patch SUSFS tidak ada: $SUSFS_PATCH"
+  say "apply SUSFS (kernel-side hooks)"
+  patch -p1 -d "$KERNEL_DIR" --forward --no-backup-if-mismatch < "$SUSFS_PATCH" >/dev/null \
+    || die "patch SUSFS gagal — cek konflik di $KERNEL_DIR"
+  ok "SUSFS applied"
 fi
 
 # ---------------------------------------------------------------- toolchain
@@ -147,7 +192,7 @@ if [ "$DO_SEC" = 1 ] && [ ! -f "$CFG_ROOT/vendor/samsung/kona-sec-common.config"
 fi
 
 [ "$DO_SEC" = 1 ] && FRAGMENTS+=("vendor/samsung/kona-sec-common.config")
-[ "$DO_SEC" = 1 ] && FRAGMENTS+=("vendor/samsung/$DEVICE.config")
+[ "$DO_SEC" = 1 ] && FRAGMENTS+=("vendor/samsung/$SEC_DEVICE.config")
 [ "$DO_KSU" = 1 ] && FRAGMENTS+=("vendor/not/ksu.config")
 FRAGMENTS+=("vendor/not/localversion.config")
 
@@ -183,20 +228,30 @@ if [ -n "$LOCALVER_OVERRIDE" ]; then
   make "${MAKE_ARGS[@]}" olddefconfig
 fi
 
-apply_opt() {
-  local f="$HERE/configs/optimize-$1.fragment"
-  [ -f "$f" ] || die "fragment optimasi tidak ada: $f"
-  say "apply optimasi: $1"
+apply_fragment() {
+  local f="$1"
+  [ -f "$f" ] || die "fragment tidak ada: $f"
+  say "apply fragment: $(basename "$f")"
   bash "$KERNEL_DIR/scripts/kconfig/merge_config.sh" -m -O "$OUT_DIR" \
     "$OUT_DIR/.config" "$f" >/dev/null
   make "${MAKE_ARGS[@]}" olddefconfig
 }
 
+apply_opt() {
+  apply_fragment "$HERE/configs/optimize-$1.fragment"
+}
+
 case "$OPT" in
-  safe)  apply_opt safe ;;
-  extra) apply_opt safe; apply_opt extra ;;
-  off)   say "optimasi: mati (config apa adanya dari repo)" ;;
+  safe)   apply_opt safe ;;
+  extra)  apply_opt safe; apply_opt extra ;;
+  gaming) apply_opt safe; apply_opt extra; apply_opt gaming ;;
+  off)    say "optimasi: mati (config apa adanya dari repo)" ;;
 esac
+
+# SUSFS harus setelah ksu.config (CONFIG_KSU) dan setelah olddefconfig.
+if [ "$DO_SUSFS" = 1 ]; then
+  apply_fragment "$HERE/configs/susfs.fragment"
+fi
 
 # -------------------------------------------------------------------- build
 # Catatan urutan (diverifikasi dari log CI, bukan asumsi):
@@ -256,6 +311,9 @@ if [ -n "$PY" ]; then
   printf '\n'
   "$PY" "$HERE/lib/extract.py" version "$IMG" | sed 's/^/  /'
   "$PY" "$HERE/lib/extract.py" dtb "$BOOT_DIR/dtb" | sed 's/^/  /'
+  if [ "$DO_SUSFS" = 1 ]; then
+    "$PY" "$HERE/lib/extract.py" scan "$IMG" kernelsu susfs | sed 's/^/  /'
+  fi
 fi
 
 printf '\n  langkah berikutnya:\n'

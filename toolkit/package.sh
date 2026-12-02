@@ -2,7 +2,8 @@
 #
 # package.sh - bungkus kernel jadi zip flashable AnyKernel3 (hardened)
 #
-# Default: devicecheck AKTIF, khusus r8q, dan blok dd ke dtbo/vbmeta DIBUANG.
+# Default: devicecheck AKTIF untuk r8q + r8s (S20 FE 5G/4G Snapdragon),
+# dan blok dd ke dtbo/vbmeta DIBUANG supaya DTBO tiap device tidak tertimpa.
 #
 # Pemakaian:
 #   ./toolkit/package.sh                                  # auto dari out/
@@ -29,7 +30,7 @@ fi
 KERNEL=""          # auto: Image (upstream) atau Image.gz-dtb
 DTB="auto"
 OUTZIP="$ROOT/dist/kernel-r8q-$(date +%Y%m%d-%H%M).zip"
-DEVICE="r8q"
+DEVICE="r8q,r8s,r8qxx,r8qxxx"
 LABEL=""
 KEEP_DTBO=0
 KEEP_VBMETA=0
@@ -46,7 +47,7 @@ while [ $# -gt 0 ]; do
     --kernel)      KERNEL="$2"; shift 2 ;;
     --dtb)         DTB="$2"; shift 2 ;;
     --out)         OUTZIP="$2"; shift 2 ;;
-    --device)      DEVICE="$2"; shift 2 ;;
+    --device)      DEVICE="$2"; shift 2 ;;  # boleh "r8q,r8s"
     --label)       LABEL="$2"; shift 2 ;;
     --keep-dtbo)   KEEP_DTBO=1; shift ;;
     --keep-vbmeta) KEEP_VBMETA=1; shift ;;

@@ -7,19 +7,23 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: "Codename device (r8q = S20 FE 5G)"
+        description: "Codename (r8q = S20 FE 5G, r8s = S20 FE 4G Snapdragon)"
         default: "r8q"
         required: true
       opt:
         description: "Level optimasi"
         type: choice
-        options: ["safe", "extra", "off"]
-        default: "safe"
+        options: ["gaming", "safe", "extra", "off"]
+        default: "gaming"
       localversion:
         description: "Suffix versi, mis. :Lycaon"
         default: ":ShangriLa"
       ksu:
         description: "Sertakan KernelSU"
+        type: boolean
+        default: true
+      susfs:
+        description: "Sertakan SUSFS (butuh KernelSU)"
         type: boolean
         default: true
   push:
@@ -37,9 +41,10 @@ env:
   KERNEL_REPO: "https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git"
   KERNEL_BRANCH: "staging"
   DEVICE: ${{ inputs.device || 'r8q' }}
-  OPT: ${{ inputs.opt || 'safe' }}
+  OPT: ${{ inputs.opt || 'gaming' }}
   LOCALVER: ${{ inputs.localversion || ':ShangriLa' }}
   KSU: ${{ inputs.ksu || 'true' }}
+  SUSFS: ${{ inputs.susfs || 'true' }}
 
 jobs:
   build:
@@ -65,7 +70,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             build-essential bc bison flex libssl-dev libelf-dev \
-            zip unzip git curl jq zstd python3 cpio rsync \
+            zip unzip git curl jq zstd python3 cpio rsync patch \
             device-tree-compiler gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
           echo "--- lingkungan host ---"
           ldd --version | head -1
@@ -98,17 +103,20 @@ jobs:
           args=(--device "$DEVICE" --opt "$OPT")
           [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")
           [ "$KSU" != "true" ] && args+=(--no-ksu)
+          [ "$SUSFS" != "true" ] && args+=(--no-susfs)
           bash toolkit/build.sh "${args[@]}"
 
       - name: Verifikasi hasil
+        env:
+          EXPECT_SUSFS: ${{ env.SUSFS == 'true' && '1' || '0' }}
         run: bash toolkit/verify.sh
 
       - name: Bungkus jadi zip AK3
         run: |
           bash toolkit/package.sh \
             --dtb auto \
-            --device "$DEVICE" \
-            --label "Shangri-La Kernel $DEVICE ($OPT)" \
+            --device "r8q,r8s,r8qxx,r8qxxx" \
+            --label "Shangri-La Kernel r8q/r8s ($OPT)" \
             --out "dist/kernel-$DEVICE-${{ github.run_number }}.zip"
 
       - name: Unggah artifact
@@ -129,6 +137,8 @@ jobs:
             echo "| commit kernel | \`$(git -C kernel rev-parse --short HEAD)\` |"
             echo "| optimasi | \`$OPT\` |"
             echo "| KernelSU | \`$KSU\` |"
+            echo "| SUSFS | \`$SUSFS\` |"
+            echo "| device | \`r8q, r8s, r8qxx, r8qxxx\` |"
             echo "| ukuran zip | $(du -h dist/*.zip | cut -f1) |"
             echo "| sha256 | \`$(sha256sum dist/*.zip | cut -d' ' -f1)\` |"
             echo ""

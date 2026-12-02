@@ -13,7 +13,12 @@ work/
 
 # paket asli (dipakai hanya sebagai template cadangan)
 astral-kernel-*.zip
+Shadow-*.zip
 dist/t.zip
+
+# python cache
+__pycache__/
+*.pyc
 
 # editor / OS
 .DS_Store

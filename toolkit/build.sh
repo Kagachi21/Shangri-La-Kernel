@@ -19,6 +19,8 @@
 #   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
 #   ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS
 #   ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
+#   ./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
+#   ./toolkit/build.sh --gpu-uv            # UV 2 corner OPP GPU (ekperimental)
 #   ./toolkit/build.sh --no-ksu            # buang KernelSU
 #   DEVICE=r8q ./toolkit/build.sh -j8
 #
@@ -50,6 +52,10 @@ DO_SUSFS=0
 # swappiness 188 (patch toolkit/patches/0100): anon lebih dipilih masuk zram
 # daripada page cache file dibuang. Matikan dengan --no-swappiness.
 DO_SWAPPINESS=1
+# OC/UV GPU mengubah device-tree, bukan config. Default MATI karena stabilitas
+# tiap unit silikon hanya bisa dibuktikan di perangkat, bukan di runner.
+DO_GPU_OC=0
+DO_GPU_UV=0
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""
@@ -72,6 +78,8 @@ while [ $# -gt 0 ]; do
     --no-susfs)     DO_SUSFS=0; shift ;;
     --susfs)        DO_SUSFS=1; shift ;;
     --no-swappiness) DO_SWAPPINESS=0; shift ;;
+    --gpu-oc)       DO_GPU_OC=1; shift ;;
+    --gpu-uv)       DO_GPU_UV=1; shift ;;
     --ksu-ref)      KSU_REF="$2"; shift 2 ;;
     --no-sec)       DO_SEC=0; shift ;;
     --clean)        DO_CLEAN=1; shift ;;
@@ -170,6 +178,22 @@ apply_patches() {
   done
 }
 apply_patches
+
+# Tuning GPU lewat device-tree (tidak lewat Kconfig). File yang sama dipakai
+# kona v2 dan v2.1 — dua varian SoC yang dipakai S20 FE Snapdragon. v1 memakai
+# tabel 480 MHz yang tidak punya OPP di atasnya, jadi sengaja tidak diubah.
+if [ "$DO_GPU_OC" = 1 ] || [ "$DO_GPU_UV" = 1 ]; then
+  GPU_DTSI="$KERNEL_DIR/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi"
+  [ -f "$GPU_DTSI" ] || die "GPU dtsi tidak ada: $GPU_DTSI"
+  GPU_FLAGS=()
+  [ "$DO_GPU_OC" = 1 ] && GPU_FLAGS+=(--oc)
+  [ "$DO_GPU_UV" = 1 ] && GPU_FLAGS+=(--uv)
+  say "tuning GPU device-tree (${GPU_FLAGS[*]})"
+  warn "OC/UV belum di-boot-test — flash boot.img lama untuk rollback"
+  "$PY" "$HERE/lib/gpu_oc.py" "$GPU_DTSI" "${GPU_FLAGS[@]}" \
+    || die "tuning GPU gagal"
+  ok "GPU dtsi diperbarui"
+fi
 
 # ---------------------------------------------------------------- toolchain
 TC_DIR="${CLANG_DIR:-$KERNEL_DIR/tc/clang}"

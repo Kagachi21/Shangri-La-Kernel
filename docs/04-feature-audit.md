@@ -1,0 +1,72 @@
+# 04 — Audit permintaan fitur (jujur, per item)
+
+Tanggal audit: 2026-12-03. Sumber yang diperiksa: repo ini, tiga zip kernel
+(Astral, Shadow-One, hasil build kita), dan kelima repo yang dikirim:
+
+- `notkernel-oss/not_samsung.sm8250-4.19` (branch `staging`, commit `a2655089`) — **dipakai sebagai base**
+- `pascua28/android_kernel_samsung_s20fe`
+- `ata-kaner/android_kernel_qcom_sm8250`
+- `ata-kaner/kernel_samsung_sm8250`
+- `ata-kaner/android_kernel_samsung_sm8250`
+
+Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan belum boot-test ·
+❌ tidak bisa dibuktikan atau memang tidak ada · ➖ bukan fitur kernel.
+
+## Daftar permintaan
+
+| # | Permintaan | Status | Bukti / keterangan |
+|---|---|---|---|
+| 1 | Source dari notKernel, di-fork lalu dikembangkan | ✅ | Workflow clone `KERNEL_REPO=https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git`, branch `staging`; UTS hasil build `4.19.325:ShangriLa/a2655089` |
+| 2 | Custom kernel (bukan tweaker KernelSU) | ✅ | Hasil build adalah `Image` + `dtb` yang **dikompilasi dari source** dengan defconfig/fragment/patch sendiri. KernelSU hanya Kconfig opsional (`--no-ksu` menghilangkannya). Zip dipasang lewat AnyKernel3 mengganti `boot`, bukan aplikasi |
+| 3 | Bisa di-build di GitHub | ✅ | `.github/workflows/build-kernel.yml`, runner `ubuntu-24.04`, 14/14 step hijau (run `46935245591`, `46937553107`) |
+| 4 | Terpasang di S20 FE 5G (r8q) **dan** 4G Snapdragon (r8s) | ✅* | `do.devicecheck=1`, `device.name1..4 = r8q, r8s, r8qxx, r8qxxx`; DTBO/vbmeta tidak ditimpa. *) verifikasi installer, bukan boot fisik |
+| 5 | KernelSU v3.3.1 | ✅ | `KSU_REF=v3.3.1+63`, di-checkout saat build; scan biner `KernelSU: 387` |
+| 6 | "Support all KernelSU Manager" | ➖ | Kompatibilitas manager ada di sisi aplikasi; yang bisa dijamin kernel adalah versi KernelSU dan API supercall-nya. Tidak ada flag kernel untuk ini |
+| 7 | MGLRU | ✅ | `CONFIG_LRU_GEN=y` + `LRU_GEN_ENABLED=y` sudah aktif dari defconfig, diverifikasi di `out/.config` |
+| 8 | Swappiness 188 | ✅ | `toolkit/patches/0100-mm-swappiness-188.patch`; log CI: `mm/vmscan.c vm_swappiness = 188`. Bisa dimatikan `--no-swappiness` |
+| 9 | ccache | ✅ | Workflow pasang ccache + `actions/cache` 2 GB + `USE_CCACHE=1`; log CI: `[+] ccache aktif (ccache version 4.9.1)` |
+| 10 | GNU23 | ❌ | Makefile tree ini masih `-std=gnu11` (baris 378 dan 454). Tidak ada satupun dari kelima repo yang menyediakan migrasi GNU23. Mengganti flag ke `gnu23` pada 4.19 tidak bisa dijamin compile — tidak diklaim |
+| 11 | CIP 4.19.325-cip137 + backport Linux 5.10 | ❌ | Tidak ada penanda CIP di source maupun di `Image`; `grep CIP`/`cip137` negatif. Versi `4.19.325` memang sama, tapi itu bukan bukti CIP137 |
+| 12 | CFI ARM64 untuk vendor config | ❌ | `CONFIG_CFI_CLANG` hanya ada di `bengal-perf_defconfig` dan `lito-perf_defconfig`, **tidak** di kona/r8q. Mengaktifkannya di tree 4.19 yang tidak CFI-clean berisiko boot failure |
+| 13 | `zygoto_pid` | ❌ | Pencarian kode GitHub (`zygoto_pid`, `zygoto`) di kelima repo dan secara global: nol hasil yang relevan. Tidak ada patch yang bisa diambil |
+| 14 | ddr boost changes | ❌ | `grep ddr_boost|ddrboost` di `drivers/soc/qcom` tidak menemukan apa pun di tree ini maupun di repo yang diberikan |
+| 15 | kgsl timeout / kgsl adjustments | ❌ | Tidak ada diff atau commit yang bisa diidentifikasi dari sumber yang diberikan. Shadow-One juga tidak membawa penanda ini |
+| 16 | "better RAM performance for 8GB devices" | ❌ | Tidak ada definisi patch yang jelas; tidak bisa diterjemahkan ke perubahan kode tanpa spesifikasi |
+| 17 | bpf GPU mem trace fix (AstroRom reboot) | ❌ | `include/trace/events/gpu_mem.h` memang ada, tetapi tidak ada patch perbaikan yang disertakan. Tidak bisa dibedakan dari kode stock |
+| 18 | OC sistem Shadow-One | ❌ | Tidak ada. Tabel GPU Shadow **identik byte demi byte** dengan hasil build kita (puncak bin0 840 MHz). Scan biner: `konabess=0`, `gpu_oc=0`, `undervolt=0`; kecocokan `undervoltage` berasal dari driver charger, bukan UV GPU |
+| 19 | OC GPU | ⚠️ | `toolkit/lib/gpu_oc.py --oc`, flag `--gpu-oc`. Naik satu tingkat: bin 1/2/4 670→840, bin 3 525→670, bin 0 sudah maksimal. Tegangan tidak diubah |
+| 20 | Undervolt | ⚠️ / ❌ | GPU: `--gpu-uv`, corner 840 MHz 278→262 dan 670 MHz 262→230 (konstanta RPMh yang sudah dipakai OPP lain). **CPU: tidak mungkin dari kernel** — lihat belakang |
+| 21 | Optimasi "RedMagic 11 Pro" | ✅* | Profil `gaming`: `CPU_BOOST`, `CPU_EVENT_BOOST`, `schedutil`, BFQ, zstd, PSI, BBR+fq/fq_codel/CAKE, debug off. *) tanpa overclock/tegangan/thermal dimatikan; RedMagic punya kipas aktif & 165 Hz yang tidak bisa ditiru kernel |
+
+## Kenapa CPU undervolt tidak bisa dilakukan di sini
+
+Di `drivers/cpufreq/qcom-cpufreq-hw.c` fungsi `qcom_cpufreq_hw_read_lut()`:
+
+```c
+data = readl_relaxed(c->base + offsets[REG_FREQ_LUT] + i * lut_row_size);
+...
+data = readl_relaxed(c->base + offsets[REG_VOLT_LUT] + i * lut_row_size);
+volt = FIELD_GET(LUT_VOLT, data) * 1000;
+...
+dev_pm_opp_add(cpu_dev, freq * 1000, volt);
+```
+
+Artinya **frekuensi dan tegangan CPU dibaca dari hardware LUT (OSM/EPSS)**, bukan dari
+device-tree. DT `qcom,cpufreq-table-N` yang ada hanya dipakai sebagai *filter*
+`of_find_freq()` — hanya bisa menyembunyikan baris, bukan menambah atau
+menurunkan tegangan. Tidak ada `opp-microvolt` untuk CPU di `kona*.dtsi`.
+
+Kesimpulan: untuk SM8250, undervolt/overclock CPU butuh ubahan firmware/OSM,
+bukan source kernel. Melakukannya dengan memaksa `dev_pm_opp_add()` pada
+tegangan buatan tidak akan dipakai OSM saat transisi P-state, jadi hasilnya
+palsu dan berisiko. Karena itu tidak kami ship.
+
+## Status akhir yang bisa kamu pakai
+
+- **Build stabil (disarankan):** profil `gaming` + swappiness 188 + KernelSU v3.3.1+63,
+  tanpa OC/UV. Ini yang sudah dirilis dan 14/14 hijau.
+- **Build eksperimental:** sama + `--gpu-oc` dan/atau `--gpu-uv`. Perlu build
+  terpisah dan uji di perangkatmu sendiri; rollback = flash `boot.img` lama.
+- **Belum bisa diklaim:** item 10–18 di atas. Semua sumber sudah diperiksa;
+  kalau kamu punya commit/URL yang benar-benar berisi itu, kirimkan dan saya
+  akan port + build + verifikasi seperti item 8–9.

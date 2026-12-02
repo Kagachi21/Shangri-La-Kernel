@@ -26,6 +26,14 @@ on:
         description: "SUSFS (eksperimental; ABI v2 belum tersedia untuk 4.19)"
         type: boolean
         default: false
+      gpu_oc:
+        description: "OC GPU Adreno 650 satu tingkat (ekperimental, belum boot-test)"
+        type: boolean
+        default: false
+      gpu_uv:
+        description: "Undervolt 2 OPP teratas GPU (ekperimental, belum boot-test)"
+        type: boolean
+        default: false
   push:
     branches: ["main"]
     paths:
@@ -45,6 +53,8 @@ env:
   LOCALVER: ${{ inputs.localversion || ':ShangriLa' }}
   KSU: ${{ inputs.ksu || 'true' }}
   SUSFS: ${{ inputs.susfs || 'false' }}
+  GPU_OC: ${{ inputs.gpu_oc || 'false' }}
+  GPU_UV: ${{ inputs.gpu_uv || 'false' }}
 
 jobs:
   build:
@@ -63,6 +73,7 @@ jobs:
           echo "optimasi    : $OPT"
           echo "localversion: $LOCALVER"
           echo "kernelSU    : $KSU"
+          echo "GPU OC/UV   : $GPU_OC / $GPU_UV"
           echo "kernel repo : $KERNEL_REPO ($KERNEL_BRANCH)"
 
       - name: Pasang dependensi
@@ -125,6 +136,8 @@ jobs:
           [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")
           [ "$KSU" != "true" ] && args+=(--no-ksu)
           [ "$SUSFS" != "true" ] && args+=(--no-susfs)
+          [ "$GPU_OC" = "true" ] && args+=(--gpu-oc)
+          [ "$GPU_UV" = "true" ] && args+=(--gpu-uv)
           USE_CCACHE=1 bash toolkit/build.sh "${args[@]}"
 
           echo "--- ccache ---"
@@ -162,6 +175,7 @@ jobs:
             echo "| optimasi | \`$OPT\` |"
             echo "| KernelSU | \`$KSU\` |"
             echo "| SUSFS | \`$SUSFS\` |"
+            echo "| GPU OC / UV | \`$GPU_OC\` / \`$GPU_UV\` |"
             echo "| device | \`r8q, r8s, r8qxx, r8qxxx\` |"
             echo "| ukuran zip | $(du -h dist/*.zip | cut -f1) |"
             echo "| sha256 | \`$(sha256sum dist/*.zip | cut -d' ' -f1)\` |"

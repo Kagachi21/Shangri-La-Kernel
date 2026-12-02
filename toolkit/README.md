@@ -69,7 +69,12 @@ toolkit/
   lib/
     extract.py              baca UTS / IKCONFIG / DTB dari binary
     patch_anykernel.py      edit anykernel.sh secara bedah
+    gpu_oc.py               tuning OC/UV GPU lewat device-tree (opt-in)
 ```
+
+Audit lengkap semua permintaan fitur ada di `docs/04-feature-audit.md` —
+termasuk mana yang benar-benar masuk kernel dan mana yang tidak bisa
+dibuktikan dari sumber yang diberikan.
 
 ## Setup (kalau punya Linux)
 
@@ -94,6 +99,8 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh --no-ksu            # buang KernelSU (sekaligus SUSFS)
 ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS (default)
 ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
+./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
+./toolkit/build.sh --gpu-uv            # UV 2 OPP GPU (ekperimental)
 ./toolkit/build.sh --ksu-ref v3.3.1+63 # pin versi KernelSU
 ./toolkit/build.sh --localversion ":Lycaon"
 DEVICE=r8s ./toolkit/build.sh          # target 4G (pakai fragment r8q)

@@ -97,6 +97,33 @@ jadi tidak ada yang perlu ditambal di sisi scheduler.
    besar makin halus granulasi clamp. Samsung sudah pakai 20; memaksa 5 justru
    menurunkan presisi boosting. Override itu dihapus.
 
+## OC / UV GPU (opt-in, belum boot-test)
+
+Shadow-One **tidak** membawa OC/UV: tabel GPU-nya identik dengan build kita dan
+scan biner hanya menemukan `undervoltage` di driver charger. Jadi kalau ingin OC,
+fiturnya harus dibuat sendiri dari device-tree.
+
+`toolkit/lib/gpu_oc.py` mengubah `kona-v2-gpu.dtsi` (dipakai kona v2 **dan** v2.1):
+
+| Mode | Perubahan | Alasan aman secara struktural |
+|---|---|---|
+| `--gpu-oc` | bin 1/2/4 670→840 MHz, bin 3 525→670 MHz; bin 0 sudah 840 | Entri 840 dan 670 memakai `qcom,bus-freq-ddr7/ddr8` yang sama, jadi OPP/corner sudah ada — tidak perlu menambah node atau tegangan |
+| `--gpu-uv` | OPP 840 corner 278→262, OPP 670 corner 262→230 | 262 dan 230 adalah corner RPMh yang sudah dipakai OPP lain, jadi bukan nilai arbitrer |
+
+Keduanya default **mati**; diaktifkan lewat `--gpu-oc` / `--gpu-uv` atau input
+workflow `gpu_oc` / `gpu_uv`. verifikasi CI mencetak puncak per speed-bin dan
+corner OPP dari source hasil patch, jadi perubahannya terlihat di log.
+
+**Risiko nyata:** speed-bin ada karena silikon diuji per unit. Unit bin 3
+mungkin memang tidak stabil di 670 MHz. Tidak ada cara membuktikan stabilitas
+di runner; satu-satunya uji adalah pemakaian di perangkat. Rollback selalu
+possible dengan flash `boot.img` lama — zip ini tidak menyentuh `dtbo`/`vbmeta`.
+
+CPU **tidak** di-OC/UV. Voltage LUT CPU berada di hardware OSM/EPSS dan dibaca
+lewat `readl_relaxed(REG_VOLT_LUT)` di `drivers/cpufreq/qcom-cpufreq-hw.c`;
+tidak ada `opp-microvolt` CPU di device-tree. Detail lengkap ada di
+`docs/04-feature-audit.md`.
+
 ## Dukungan S20 FE 4G (`r8s`)
 
 - `r8s` = SM-G780**G** (Snapdragon 865). Config memakai `r8q` karena SoC sama.

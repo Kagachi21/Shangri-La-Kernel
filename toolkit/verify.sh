@@ -80,6 +80,42 @@ else
   printf '  %-40s %s\n' "mm/vmscan.c" "${YEL}tree tidak ada, dilewati${RST}"
 fi
 
+GPU_DTSI="$KDIR/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi"
+if [ -f "$GPU_DTSI" ]; then
+  echo "  Adreno 650 (kona v2/v2.1):"
+  "$PY" - "$GPU_DTSI" <<'PY'
+import re, sys
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+cur = None
+tops = []
+for i, ln in enumerate(lines):
+    m = re.match(r'\s*qcom,speed-bin\s*=\s*<(\d+)>;', ln)
+    if m:
+        cur = int(m.group(1))
+    if cur is not None and 'qcom,gpu-pwrlevel@0 {' in ln:
+        for j in range(i, i + 6):
+            mm = re.search(r'qcom,gpu-freq\s*=\s*<(\d+)>;', lines[j])
+            if mm:
+                tops.append((cur, int(mm.group(1)) // 1000000))
+                cur = None
+                break
+print('    puncak per speed-bin : ' + '  '.join(
+    'bin%d=%dMHz' % (b, f) for b, f in tops))
+for hz in (840, 670):
+    hit = None
+    for i, ln in enumerate(lines):
+        if re.search(r'opp-%d000000\s*\{' % hz, ln):
+            hit = i
+            break
+    if hit is not None:
+        for j in range(hit, hit + 6):
+            mm = re.search(r'opp-microvolt\s*=\s*<(\d+)>;', lines[j])
+            if mm:
+                print('    corner OPP %dMHz       : %s' % (hz, mm.group(1)))
+                break
+PY
+fi
+
 echo
 echo "${CYN}== root solution ==${RST}"
 SCAN="$("$PY" "$HERE/lib/extract.py" scan "$IMG")"

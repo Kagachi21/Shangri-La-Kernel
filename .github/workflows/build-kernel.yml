@@ -23,9 +23,9 @@ on:
         type: boolean
         default: true
       susfs:
-        description: "Sertakan SUSFS (butuh KernelSU)"
+        description: "SUSFS (eksperimental; ABI v2 belum tersedia untuk 4.19)"
         type: boolean
-        default: true
+        default: false
   push:
     branches: ["main"]
     paths:
@@ -44,7 +44,7 @@ env:
   OPT: ${{ inputs.opt || 'gaming' }}
   LOCALVER: ${{ inputs.localversion || ':ShangriLa' }}
   KSU: ${{ inputs.ksu || 'true' }}
-  SUSFS: ${{ inputs.susfs || 'true' }}
+  SUSFS: ${{ inputs.susfs || 'false' }}
 
 jobs:
   build:

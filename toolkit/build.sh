@@ -42,7 +42,10 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
 FRAGMENTS=()
 OPT="safe"
 DO_KSU=1
-DO_SUSFS=1
+# SUSFS default OFF: sKernelSU v3.3.1+ memakai ABI SUSFS v2.x, sedangkan
+# patch 4.19 yang tersedia masih v1.5.5. Nyalakan dengan --susfs hanya
+# kalau patch ABI-nya sudah cocok.
+DO_SUSFS=0
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""

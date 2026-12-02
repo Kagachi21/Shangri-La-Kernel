@@ -37,7 +37,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 PY="$(command -v python3 || command -v python)"
 
-KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel}"
+# Source kanonik = tree kernel yang ditambahkan user di root repo.
+# CI menimpa KERNEL_DIR=kernel karena source tidak di-commit (2,4 GB).
+KERNEL_DIR="${KERNEL_DIR:-$ROOT}"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
 DEVICE="${DEVICE:-r8q}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
@@ -115,17 +117,37 @@ say "output      : $OUT_DIR"
 say "jobs        : $JOBS"
 
 # ---------------------------------------------------------------- submodule
-if [ -f "$KERNEL_DIR/.gitmodules" ] && [ ! -d "$KERNEL_DIR/KernelSU/kernel" ]; then
-  say "init submodule (KernelSU / NoMount / Baseband-guard)"
-  git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1 \
-    || warn "submodule gagal — build KSU akan error, pakai --no-ksu"
-elif [ -d "$KERNEL_DIR/KernelSU/kernel" ]; then
-  ok "submodule sudah ada"
+KSU_DIR="$KERNEL_DIR/KernelSU"
+
+# Ekstrak di Windows kadang mengubah symlink jadi file teks berisi targetnya.
+# Di Linux itu bukan symlink, jadi `source "drivers/kernelsu/Kconfig"` gagal.
+if [ -f "$KERNEL_DIR/drivers/kernelsu" ] && [ ! -L "$KERNEL_DIR/drivers/kernelsu" ]; then
+  LINK_TARGET="$(cat "$KERNEL_DIR/drivers/kernelsu" 2>/dev/null || true)"
+  if [ "$LINK_TARGET" = "../KernelSU/kernel" ]; then
+    ln -sfn "$LINK_TARGET" "$KERNEL_DIR/drivers/kernelsu" \
+      && ok "drivers/kernelsu: symlink dipulihkan"
+  fi
 fi
+
+# Tree di root punya folder submodule kosong. Kalau gitlink terdaftar, pakai
+# submodule update; kalau tidak (tree hasil copy), clone langsung dari upstream.
+if [ ! -f "$KSU_DIR/kernel/Makefile" ]; then
+  if git -C "$KERNEL_DIR" ls-files --error-unmatch KernelSU >/dev/null 2>&1; then
+    say "init submodule (KernelSU / NoMount / Baseband-guard)"
+    git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1 \
+      || warn "submodule gagal — akan coba clone KernelSU langsung"
+  fi
+  if [ ! -f "$KSU_DIR/kernel/Makefile" ] && [ "$DO_KSU" = 1 ]; then
+    say "KernelSU kosong — clone $KSU_REF"
+    git clone --depth=1 --branch "$KSU_REF" \
+      https://github.com/doubledashdot/sKernelSU "$KSU_DIR" \
+      || die "gagal clone KernelSU $KSU_REF"
+  fi
+fi
+[ -f "$KSU_DIR/kernel/Makefile" ] && ok "KernelSU siap"
 
 # KernelSU yang dipin repo (v3.3.0-25) belum punya glue SUSFS. Naikkan ke
 # tag yang punya menu KSU_SUSFS. Bisa dioverride lewat KSU_REF / --ksu-ref.
-KSU_DIR="$KERNEL_DIR/KernelSU"
 if [ "$DO_KSU" = 1 ] && [ -e "$KSU_DIR/.git" ]; then
   CUR_KSU="$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || echo unknown)"
   if [ "$CUR_KSU" != "$KSU_REF" ]; then

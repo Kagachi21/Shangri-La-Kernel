@@ -1,26 +1,39 @@
-# source tree (di-clone oleh CI / di mesin build)
+# Source tree canonical = root repo (file yang ditambahkan user).
+# Duplikat lama dari layout sebelumnya tidak dipakai lagi.
 kernel/
 
-# hasil build
+# Hasil build & artifact
 out/
 dist/
+tc/
 
-# metadata workspace
-.workbuddy-ai/
-
-# scratch analisis
+# Scratch analisis & paket asli
 work/
-
-# paket asli (dipakai hanya sebagai template cadangan)
 astral-kernel-*.zip
 Shadow-*.zip
-dist/t.zip
 
-# python cache
+# Python cache / editor
 __pycache__/
 *.pyc
-
-# editor / OS
+*.swp
 .DS_Store
 Thumbs.db
-*.swp
+
+# Metadata workspace
+.workbuddy-ai/
+
+# Generated kernel files (source root)
+include/config/
+include/generated/
+include/ksym/
+arch/*/include/generated/
+vmlinux
+System.map
+Module.symvers
+modules.order
+modules.builtin
+tags
+TAGS
+GTAGS
+GRTAGS
+GPATH

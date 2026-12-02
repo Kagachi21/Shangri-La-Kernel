@@ -1,4 +1,4 @@
-# Paksa LF untuk semua file teks. Kalau tidak, Git for Windows (autocrlf=true)
+# Paksa LF untuk semua file teks. Git for Windows (autocrlf=true) kalau tidak
 # akan mengubah build.sh/verify.sh jadi CRLF dan gagal jalan di runner Linux.
 * text=auto eol=lf
 
@@ -9,3 +9,7 @@
 *.img binary
 *.png binary
 *.jpg binary
+
+# Dari .gitattributes sumber kernel (diff driver untuk C).
+*.c diff=cpp
+*.h diff=cpp

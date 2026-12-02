@@ -1,8 +1,13 @@
 # Shangri-La Kernel — toolkit build r8q / r8s
 
 Repo: **`github.com/Kagachi21/Shangri-La-Kernel`**
-Source tree: **`github.com/notkernel-oss/not_samsung.sm8250-4.19`** (branch `staging`) —
-tree yang sama dengan yang dipakai membangun kernel Astral yang sudah dianalisis.
+Source tree: **root repo** (tree 4.19.325 yang ditambahkan user, dari
+`github.com/notkernel-oss/not_samsung.sm8250-4.19` branch `staging`). Karena source
+2,4 GB / 151rb file tidak di-commit, GitHub Actions tetap clone tree yang **identik**
+ke `kernel/` lewat env `KERNEL_DIR=kernel`. Build lokal memakai tree di root.
+
+`build.sh` otomatis memulihkan `drivers/kernelsu` yang jadi file teks saat diekstrak
+di Windows dan meng-clone sKernelSU bila folder submodulnya kosong.
 
 Target perangkat: **Galaxy S20 FE 5G (r8q / SM-G781B)** dan **S20 FE 4G Snapdragon
 (r8s / SM-G780G)**. Keduanya SoC SM8250 "kona", jadi satu `Image` + satu `dtb` 3-blob
@@ -49,7 +54,8 @@ build bisa 40–90 menit. Repo publik tidak kena batas menit.
 ```
 .github/workflows/build-kernel.yml   ← build di CI
 ak3/template-ak3.zip                 ← template AnyKernel3 (2,9 MB, tanpa kernel)
-kernel/                              ← source tree (di-clone, tidak di-commit)
+(root)                               ← source tree kanonik (build lokal)
+kernel/                              ← clone CI, identik (tidak di-commit)
 out/                                 ← hasil build
 dist/                                ← zip flashable
 toolkit/
@@ -79,9 +85,11 @@ dibuktikan dari sumber yang diberikan.
 ## Setup (kalau punya Linux)
 
 ```bash
-# 1. source tree
-git clone --depth=1 --single-branch -b staging \
-  https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git kernel
+# 1. source tree — sudah ada di root repo (dipakai build.sh apa adanya).
+#    Kalau tree root belum ada, clone ke kernel/ dan set env:
+#    git clone --depth=1 --single-branch -b staging \
+#      https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git kernel
+#    KERNEL_DIR=kernel ./toolkit/build.sh
 
 # 2. dependensi (Ubuntu/Debian)
 sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \

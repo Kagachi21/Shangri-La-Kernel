@@ -72,7 +72,7 @@ done
 
 echo
 echo "${CYN}== patch (bukan CONFIG, jadi dicek di source) ==${RST}"
-KDIR="${KERNEL_DIR:-$ROOT/kernel}"
+KDIR="${KERNEL_DIR:-$ROOT}"
 if [ -f "$KDIR/mm/vmscan.c" ]; then
   SW="$(grep -m1 '^int vm_swappiness' "$KDIR/mm/vmscan.c" | tr -dc '0-9')"
   printf '  %-40s = %s\n' "mm/vmscan.c vm_swappiness" "${SW:-<tidak ketemu>}"

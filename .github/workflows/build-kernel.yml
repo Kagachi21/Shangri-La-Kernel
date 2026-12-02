@@ -119,6 +119,9 @@ jobs:
 
       - name: Build
         env:
+          # Source 2,4 GB tidak di-commit; runner clone ke kernel/. Lokal
+          # memakai tree di root repo (default build.sh).
+          KERNEL_DIR: kernel
           CLANG_DIR: /home/runner/tc/clang
           # Tanpa token, api.github.com dibatasi 60 req/jam per IP dan runner
           # bersama sering kena 403 saat mencari rilis Neutron terbaru.
@@ -145,6 +148,7 @@ jobs:
 
       - name: Verifikasi hasil
         env:
+          KERNEL_DIR: kernel
           EXPECT_SUSFS: ${{ env.SUSFS == 'true' && '1' || '0' }}
         run: bash toolkit/verify.sh
 

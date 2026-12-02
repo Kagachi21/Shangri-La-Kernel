@@ -1,7 +1,14 @@
 # 04 — Audit permintaan fitur (jujur, per item)
 
 Tanggal audit: 2026-12-03. Sumber yang diperiksa: repo ini, tiga zip kernel
-(Astral, Shadow-One, hasil build kita), dan kelima repo yang dikirim:
+(Astral, Shadow-One, hasil build kita), dan kelima repo yang dikirim.
+
+Tree kernel yang ditambahkan user ke **root repo** juga termasuk yang diperiksa:
+151.703 file / 2,4 GB, 4.19.325, `localversion-cip = -cip135`, `-std=gnu11`,
+`vm_swappiness = 100`, folder submodule KernelSU/NoMount/Baseband-guard kosong.
+Isinya sama dengan source yang di-clone CI, jadi tidak ada fitur baru dari tree ini.
+
+Daftar repo yang dikirim:
 
 - `notkernel-oss/not_samsung.sm8250-4.19` (branch `staging`, commit `a2655089`) — **dipakai sebagai base**
 - `pascua28/android_kernel_samsung_s20fe`

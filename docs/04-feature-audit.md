@@ -37,6 +37,7 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 19 | OC GPU | ⚠️ | `toolkit/lib/gpu_oc.py --oc`, flag `--gpu-oc`. Naik satu tingkat: bin 1/2/4 670→840, bin 3 525→670, bin 0 sudah maksimal. Tegangan tidak diubah |
 | 20 | Undervolt | ⚠️ / ❌ | GPU: `--gpu-uv`, corner 840 MHz 278→262 dan 670 MHz 262→230 (konstanta RPMh yang sudah dipakai OPP lain). **CPU: tidak mungkin dari kernel** — lihat belakang |
 | 21 | Optimasi "RedMagic 11 Pro" | ✅* | Profil `gaming`: `CPU_BOOST`, `CPU_EVENT_BOOST`, `schedutil`, BFQ, zstd, PSI, BBR+fq/fq_codel/CAKE, debug off. *) tanpa overclock/tegangan/thermal dimatikan; RedMagic punya kipas aktif & 165 Hz yang tidak bisa ditiru kernel |
+| 22 | Pakai di One UI 8.0 atau AOSP | ✅* | `supported.versions=14 - 17` (One UI 8 = Android 16, masuk rentang). AnyKernel3 mengganti kernel di `boot` dan **mempertahankan ramdisk ROM**, serta tidak menyentuh `dtbo`/`vbmeta` — jadi tidak mengikat ke ROM tertentu. *) tetap belum boot-test |
 
 ## Kenapa CPU undervolt tidak bisa dilakukan di sini
 

@@ -18,6 +18,7 @@
 #   ./toolkit/build.sh --opt extra         # optimasi tambahan
 #   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
 #   ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS
+#   ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
 #   ./toolkit/build.sh --no-ksu            # buang KernelSU
 #   DEVICE=r8q ./toolkit/build.sh -j8
 #
@@ -46,6 +47,9 @@ DO_KSU=1
 # patch 4.19 yang tersedia masih v1.5.5. Nyalakan dengan --susfs hanya
 # kalau patch ABI-nya sudah cocok.
 DO_SUSFS=0
+# swappiness 188 (patch toolkit/patches/0100): anon lebih dipilih masuk zram
+# daripada page cache file dibuang. Matikan dengan --no-swappiness.
+DO_SWAPPINESS=1
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""
@@ -67,6 +71,7 @@ while [ $# -gt 0 ]; do
     --no-ksu)       DO_KSU=0; DO_SUSFS=0; shift ;;
     --no-susfs)     DO_SUSFS=0; shift ;;
     --susfs)        DO_SUSFS=1; shift ;;
+    --no-swappiness) DO_SWAPPINESS=0; shift ;;
     --ksu-ref)      KSU_REF="$2"; shift 2 ;;
     --no-sec)       DO_SEC=0; shift ;;
     --clean)        DO_CLEAN=1; shift ;;
@@ -147,6 +152,25 @@ if [ "$DO_SUSFS" = 1 ]; then
   ok "SUSFS applied"
 fi
 
+# Patch kecil dari toolkit/patches/, diterapkan berurutan sesuai nama file.
+# Gagal satu patch = berhenti, bukan lanjut dengan kernel setengah jadi.
+apply_patches() {
+  local p b
+  for p in "$HERE"/patches/*.patch; do
+    [ -f "$p" ] || continue
+    b="$(basename "$p")"
+    case "$b" in
+      0100-mm-swappiness-188.patch)
+        if [ "$DO_SWAPPINESS" != 1 ]; then say "lewati: $b (--no-swappiness)"; continue; fi ;;
+    esac
+    say "apply patch: $b"
+    patch -p1 -d "$KERNEL_DIR" --forward --no-backup-if-mismatch < "$p" >/dev/null \
+      || die "patch gagal: $b — tree tidak cocok"
+    ok "$b applied"
+  done
+}
+apply_patches
+
 # ---------------------------------------------------------------- toolchain
 TC_DIR="${CLANG_DIR:-$KERNEL_DIR/tc/clang}"
 if [ ! -x "$TC_DIR/bin/clang" ] && [ ! -x "$TC_DIR/clang" ]; then
@@ -222,9 +246,22 @@ mkdir -p "$OUT_DIR"
 say "konfigurasi:"
 printf '    %s\n' "$DEFCONFIG" "${FRAGMENTS[@]}"
 
+# ccache: hanya mempercepat build, tidak mengubah isi kernel. Diaktifkan lewat
+# USE_CCACHE=1 (workflow melakukannya). `CC="ccache clang"` harus jadi SATU
+# argumen make, bukan dua.
+CC_BIN="clang"
+if [ "${USE_CCACHE:-0}" = 1 ]; then
+  if command -v ccache >/dev/null 2>&1; then
+    CC_BIN="ccache clang"
+    ok "ccache aktif ($(ccache --version | head -1))"
+  else
+    warn "USE_CCACHE=1 tapi ccache tidak terpasang — lanjut tanpa ccache"
+  fi
+fi
+
 MAKE_ARGS=(
   -C "$KERNEL_DIR" O="$OUT_DIR" ARCH=arm64
-  CC=clang LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm
+  "CC=$CC_BIN" LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm
   OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
   LLVM=1 LLVM_IAS=1

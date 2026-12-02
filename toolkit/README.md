@@ -8,6 +8,21 @@ Target perangkat: **Galaxy S20 FE 5G (r8q / SM-G781B)** dan **S20 FE 4G Snapdrag
 (r8s / SM-G780G)**. Keduanya SoC SM8250 "kona", jadi satu `Image` + satu `dtb` 3-blob
 melayani dua model sekaligus. **SM-G780F (Exynos 990) tidak didukung** — beda SoC total.
 
+## Ini kernel, bukan tweaker
+
+Yang dihasilkan repo ini adalah **kernel utuh hasil kompilasi dari source**:
+
+| | Tweaker / modul Magisk | Kernel di repo ini |
+|---|---|---|
+| Bentuk | `.zip` kecil, skrip shell + `setprop` | `Image` ±35 MB hasil `clang` mengompilasi ~50 ribu file `.c` |
+| Yang berubah | properti/sysfs saat runtime | kode scheduler, mm, filesystem, driver |
+| Hilang saat update ROM | ya | tidak (kecuali `boot` ditimpa) |
+| Butuh root | ya | tidak (root opsional lewat KernelSU) |
+
+KernelSU hanya **salah satu fitur** di dalam kernel ini (root opsional), bukan
+"kernel-nya". Kalau tidak mau root, build dengan `--no-ksu` — hasilnya tetap kernel
+custom dengan semua optimasi, hanya tanpa manajer root.
+
 ## Tidak punya Linux? Pakai GitHub Actions
 
 Kamu **tidak perlu** Linux sama sekali. Repo ini sudah punya workflow yang membangun
@@ -49,6 +64,8 @@ toolkit/
     kona-r8q_defconfig      snapshot config dari kernel Astral (referensi saja)
   susfs/
     50_add_susfs_in_kernel-4.19-samsung.patch   port SUSFS v1.5.5 untuk tree ini
+  patches/
+    0100-mm-swappiness-188.patch                default swappiness 188
   lib/
     extract.py              baca UTS / IKCONFIG / DTB dari binary
     patch_anykernel.py      edit anykernel.sh secara bedah
@@ -76,6 +93,7 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
 ./toolkit/build.sh --no-ksu            # buang KernelSU (sekaligus SUSFS)
 ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS (default)
+./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
 ./toolkit/build.sh --ksu-ref v3.3.1+63 # pin versi KernelSU
 ./toolkit/build.sh --localversion ":Lycaon"
 DEVICE=r8s ./toolkit/build.sh          # target 4G (pakai fragment r8q)

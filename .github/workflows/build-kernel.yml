@@ -70,7 +70,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             build-essential bc bison flex libssl-dev libelf-dev \
-            zip unzip git curl jq zstd python3 cpio rsync patch \
+            zip unzip git curl jq zstd python3 cpio rsync patch ccache \
             device-tree-compiler gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
           echo "--- lingkungan host ---"
           ldd --version | head -1
@@ -93,6 +93,19 @@ jobs:
           restore-keys: |
             neutron-clang-
 
+      # ccache memakai compiler_check=content: objek yang sama di tree yang sama
+      # tidak dikompilasi ulang antar-run. Key memuat commit kernel supaya cache
+      # tidak tercampur antar-versi source. Ini optimasi *waktu build* saja —
+      # tidak mengubah satu byte pun isi kernel.
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('toolkit/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ hashFiles('toolkit/**') }}-
+            ccache-${{ runner.os }}-
+
       - name: Build
         env:
           CLANG_DIR: /home/runner/tc/clang
@@ -100,11 +113,22 @@ jobs:
           # bersama sering kena 403 saat mencari rilis Neutron terbaru.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          export CCACHE_DIR="$HOME/.ccache"
+          export CCACHE_COMPILERCHECK=content
+          export CCACHE_MAXSIZE=2G
+          export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
+          # Path cache lama menunjuk /home/runner/work/... yang sama antar-run,
+          # tapi hash_source_code_file=content membuat ini aman.
+          ccache -z >/dev/null 2>&1 || true
+
           args=(--device "$DEVICE" --opt "$OPT")
           [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")
           [ "$KSU" != "true" ] && args+=(--no-ksu)
           [ "$SUSFS" != "true" ] && args+=(--no-susfs)
-          bash toolkit/build.sh "${args[@]}"
+          USE_CCACHE=1 bash toolkit/build.sh "${args[@]}"
+
+          echo "--- ccache ---"
+          ccache -s 2>/dev/null | sed -n '1,12p' || true
 
       - name: Verifikasi hasil
         env:

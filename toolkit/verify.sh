@@ -71,6 +71,16 @@ for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_
 done
 
 echo
+echo "${CYN}== patch (bukan CONFIG, jadi dicek di source) ==${RST}"
+KDIR="${KERNEL_DIR:-$ROOT/kernel}"
+if [ -f "$KDIR/mm/vmscan.c" ]; then
+  SW="$(grep -m1 '^int vm_swappiness' "$KDIR/mm/vmscan.c" | tr -dc '0-9')"
+  printf '  %-40s = %s\n' "mm/vmscan.c vm_swappiness" "${SW:-<tidak ketemu>}"
+else
+  printf '  %-40s %s\n' "mm/vmscan.c" "${YEL}tree tidak ada, dilewati${RST}"
+fi
+
+echo
 echo "${CYN}== root solution ==${RST}"
 SCAN="$("$PY" "$HERE/lib/extract.py" scan "$IMG")"
 echo "  $SCAN"

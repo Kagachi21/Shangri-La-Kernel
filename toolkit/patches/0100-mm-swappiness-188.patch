@@ -1,0 +1,28 @@
+From: Shangri-La Kernel toolkit
+Subject: [PATCH] mm: vmscan: default swappiness 188 (profil gaming)
+
+Android memperluas rentang swappiness ke 0..200 (lihat max_swappiness di
+kernel/sysctl.c), jadi 188 legal di sini walaupun komentar di atas variabel
+masih menyebut 0..100.
+
+Dengan 188: anon_prio = 188, file_prio = 200 - 188 = 12. Artinya saat ada
+tekanan memori, kernel lebih memilih memindahkan anon page ke zram daripada
+membuang page cache file. Efek praktis: kode/native lib aplikasi yang baru
+dipakai tetap tinggal di RAM sehingga pindah-pindah game tidak memicu load
+ulang dari storage.
+
+Catatan: ini menaikkan pemakaian CPU kompresi zram. Kalau perangkat terasa
+lebih panas atau stutter saat memori penuh, turunkan lewat sysctl
+(/proc/sys/vm/swappiness) atau build dengan --no-swappiness.
+
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -182,7 +182,7 @@
+ /*
+  * From 0 .. 100.  Higher means more swappy.
+  */
+-int vm_swappiness = 100;
++int vm_swappiness = 188;
+ /*
+  * The total number of pages which are beyond the high watermark within all
+  * zones.

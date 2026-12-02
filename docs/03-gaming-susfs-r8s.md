@@ -67,9 +67,17 @@ Dicek langsung di `kona-perf_defconfig` / `kona-sec-common.config`, bukan diasum
 |---|---|---|
 | `CONFIG_LRU_GEN` + `LRU_GEN_ENABLED` | `y` | MGLRU sudah jadi default sejak boot |
 | `CONFIG_SCHED_MC` | `y` | load balancing multi-cluster aktif |
+| `CONFIG_SCHED_CASS` | `y` | Capacity Aware Superset Scheduler |
 | `CONFIG_UCLAMP_TASK` / `_TASK_GROUP` | `y` | uclamp aktif, `BUCKETS_COUNT=20` (maksimum) |
 | `CONFIG_PSI` | `y` | pressure stall info untuk lmkd |
-| `CONFIG_SCHED_WALT` | `y` | WALT (bukan CFS murni) — memang yang dipakai Android |
+
+Satu koreksi penting: tree ini **tidak punya WALT**. Tidak ada `kernel/sched/walt.c`
+maupun simbol `SCHED_WALT` di mana pun (yang muncul di `stock-defconfig` hanya sisa
+config lama). Yang dipakai justru scheduler generasi baru: **EEVDF** — terlihat di
+`kernel/sched/features.h` (`SCHED_FEAT_PLACE_LAG`, `PLACE_DEADLINE_INITIAL`,
+`RUN_TO_PARITY`, `ENFORCE_ELIGIBILITY` yang bekerja di atas `avg_vruntime`/lag) —
+ditambah CASS dan PELT. Untuk frame pacing ini justru lebih baik daripada WALT,
+jadi tidak ada yang perlu ditambal di sisi scheduler.
 
 ### Dua koreksi dari hasil build
 

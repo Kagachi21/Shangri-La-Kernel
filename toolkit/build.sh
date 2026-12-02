@@ -286,10 +286,19 @@ check_effective() {
       n=$((n + 1))
       got="$(grep -m1 -e "^$sym=" -e "^# $sym is not set$" "$OUT_DIR/.config" || true)"
       if [ "$val" = "is not set" ]; then
-        [ "$got" = "# $sym is not set" ] || { warn "config $(basename "$f"): $sym dimatikan -> '${got:-<tidak ada>}'"; bad=1; }
+        # Tidak ada sama sekali di .config = dependency-nya tidak terpenuhi
+        # (mis. SCHEDSTATS butuh DEBUG_KERNEL, FUNCTION_TRACER butuh
+        # HAVE_FUNCTION_TRACER) -> artinya memang sudah mati. Bukan masalah.
+        case "$got" in
+          "# $sym is not set"|"") ;;
+          *) warn "config $(basename "$f"): $sym diminta mati, tapi -> '$got'"; bad=1 ;;
+        esac
       else
-        got="${got#*=}"
-        [ "$got" = "$val" ] || { warn "config $(basename "$f"): $sym=$val -> jadi '${got:-<tidak ada>}'"; bad=1; }
+        case "$got" in
+          "") warn "config $(basename "$f"): $sym=$val tidak ada di .config (dependency tidak terpenuhi?)"; bad=1 ;;
+          *) got="${got#*=}"
+             [ "$got" = "$val" ] || { warn "config $(basename "$f"): $sym=$val -> jadi '$got'"; bad=1; } ;;
+        esac
       fi
     done < "$f"
   done

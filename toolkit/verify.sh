@@ -59,7 +59,9 @@ done
 
 echo
 echo "${CYN}== opsi tuning (informasi) ==${RST}"
-for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG KSU_SUSFS; do
+for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG KSU_SUSFS \
+         CPU_BOOST CPU_EVENT_BOOST IOSCHED_BFQ ZRAM_DEF_COMP_ZSTD NET_SCH_CAKE \
+         UCLAMP_TASK UCLAMP_TASK_GROUP UCLAMP_BUCKETS_COUNT LRU_GEN LRU_GEN_ENABLED SCHED_CASS; do
   line="$("$PY" "$HERE/lib/extract.py" check "$CFG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
   # 'if' bukan '&&' — dengan set -e, '[ -n "" ] && ...' akan mematikan skrip
   case "$line" in

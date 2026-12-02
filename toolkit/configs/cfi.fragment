@@ -1,0 +1,6 @@
+# CFI clang untuk ARM64 — eksperimental.
+# CFI_CLANG butuh LTO_CLANG (sudah aktif di profil gaming) dan KALLSYMS.
+# PERMISSIVE dipilih supaya violation hanya warning, bukan panic — kalau ada
+# driver/vendor code yang tidak CFI-clean, hp masih bisa boot.
+CONFIG_CFI_CLANG=y
+CONFIG_CFI_PERMISSIVE=y

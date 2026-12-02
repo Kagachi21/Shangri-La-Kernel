@@ -1,8 +1,12 @@
-# Shangri-La Kernel — toolkit build r8q
+# Shangri-La Kernel — toolkit build r8q / r8s
 
 Repo: **`github.com/Kagachi21/Shangri-La-Kernel`**
 Source tree: **`github.com/notkernel-oss/not_samsung.sm8250-4.19`** (branch `staging`) —
 tree yang sama dengan yang dipakai membangun kernel Astral yang sudah dianalisis.
+
+Target perangkat: **Galaxy S20 FE 5G (r8q / SM-G781B)** dan **S20 FE 4G Snapdragon
+(r8s / SM-G780G)**. Keduanya SoC SM8250 "kona", jadi satu `Image` + satu `dtb` 3-blob
+melayani dua model sekaligus. **SM-G780F (Exynos 990) tidak didukung** — beda SoC total.
 
 ## Tidak punya Linux? Pakai GitHub Actions
 
@@ -15,7 +19,7 @@ git remote add origin https://github.com/<username>/<repo>.git
 git push -u origin main
 
 # 2. buka tab Actions -> "Build kernel r8q" -> Run workflow
-# 3. pilih opt: safe / extra / off, lalu tunggu
+# 3. pilih opt: gaming / safe / extra / off, lalu tunggu
 # 4. unduh zip dari bagian Artifacts
 ```
 
@@ -40,7 +44,11 @@ toolkit/
   configs/
     optimize-safe.fragment  optimasi risiko rendah (default)
     optimize-extra.fragment optimasi tambahan
+    optimize-gaming.fragment profil gaming (schedutil, uclamp, boost, BBR+CAKE)
+    susfs.fragment          flag KSU_SUSFS_* (eksperimental, lihat catatan)
     kona-r8q_defconfig      snapshot config dari kernel Astral (referensi saja)
+  susfs/
+    50_add_susfs_in_kernel-4.19-samsung.patch   port SUSFS v1.5.5 untuk tree ini
   lib/
     extract.py              baca UTS / IKCONFIG / DTB dari binary
     patch_anykernel.py      edit anykernel.sh secara bedah
@@ -63,14 +71,21 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 
 ```bash
 ./toolkit/build.sh                     # resep upstream + optimasi safe
+./toolkit/build.sh --opt gaming        # profil gaming (default di CI)
 ./toolkit/build.sh --opt extra         # optimasi tambahan
 ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
-./toolkit/build.sh --no-ksu            # buang KernelSU
+./toolkit/build.sh --no-ksu            # buang KernelSU (sekaligus SUSFS)
+./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS (default)
+./toolkit/build.sh --ksu-ref v3.3.1+63 # pin versi KernelSU
 ./toolkit/build.sh --localversion ":Lycaon"
+DEVICE=r8s ./toolkit/build.sh          # target 4G (pakai fragment r8q)
 
 ./toolkit/verify.sh
-./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q v1"
+./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q/r8s v1"
 ```
+
+`--opt` menerima `off | safe | extra | gaming`. `gaming` menjalankan `safe` → `extra` →
+`gaming` berturut-turut, jadi isinya superset keduanya.
 
 ## Overlay optimasi
 
@@ -80,13 +95,18 @@ Semua berbasis fakta dari `kona-perf_defconfig` di HEAD, bukan tebakan.
 |---|---|---|
 | `optimize-safe` | `INIT_ON_ALLOC_DEFAULT_ON` off, `KFENCE` off, BBR + `fq`, governor `schedutil`, ZRAM zstd | +beberapa % throughput, baterai lebih baik, jaringan lebih responsif |
 | `optimize-extra` | + `SCHEDSTATS` off, `DEBUG_INFO` off, `FUNCTION_TRACER` off | build jauh lebih cepat, vmlinux kecil, sedikit lebih ringan |
+| `optimize-gaming` | + `UCLAMP_TASK`/`UCLAMP_GROUP` (`BUCKETS_COUNT=5`), `CPU_BOOST`, `MSM_PERFORMANCE`, PSI, `IOSCHED_BFQ`, `NET_SCH_CAKE`/`FQ_CODEL`, `ZRAM_DEF_COMP_ZSTD` | respons sentuh & frame pacing lebih stabil, I/O tidak menahan frame, kompresi zram lebih efisien |
 
-**Tidak disertakan dengan sengaja:** overclock CPU/GPU, `CONFIG_HZ_300`, `UCLAMP_TASK`.
-Alasannya ada di komentar dalam file fragment — singkatnya: butuh kalibrasi per-unit atau
-userspace yang tidak ada di OneUI.
+Profil `gaming` adalah yang dipakai default di workflow. Isinya **hanya** simbol yang
+sudah diverifikasi ada di tree ini — tidak ada overclock, tidak ada `CONFIG_HZ_300`.
 
-> Catatan: `optimize-extra` mematikan `DEBUG_INFO`, jadi kernel-mu tidak bisa dipakai untuk
-> analisis crash dengan addr2line. Kalau mau debug, pakai `--opt safe`.
+**Tidak disertakan dengan sengaja:** overclock CPU/GPU, `CONFIG_HZ_300`, patch
+`zygoto_pid`/ddr-boost dari kernel lain (tidak ada di tree ini, dan menambahkannya tanpa
+bisa boot-test = risiko brick). Alasannya ada di komentar dalam file fragment.
+
+> Catatan: `optimize-extra` (dan karenanya `gaming`) mematikan `DEBUG_INFO`, jadi kernel-mu
+> tidak bisa dipakai untuk analisis crash dengan addr2line. Kalau mau debug, pakai
+> `--opt safe`.
 
 ## Resep yang dipakai `build.sh`
 
@@ -95,13 +115,27 @@ Diambil langsung dari `build.sh` milik repo, bukan tebakan:
 | Tahap | Isi |
 |---|---|
 | Defconfig | `vendor/kona-perf_defconfig` |
-| Fragment | `vendor/samsung/kona-sec-common.config`, `vendor/samsung/$DEVICE.config`, `vendor/not/ksu.config`, `vendor/not/localversion.config` |
+| Fragment | `vendor/samsung/kona-sec-common.config`, `vendor/samsung/$SEC_DEVICE.config`, `vendor/not/ksu.config`, `vendor/not/localversion.config` |
 | Toolchain | Neutron clang (`tc/clang`), diunduh otomatis kalau belum ada |
 | Flags | `LLVM=1 LLVM_IAS=1`, `CROSS_COMPILE=aarch64-linux-gnu-` |
 | Target | `dtbo.img` lalu `Image` |
 | dtb | `kona.dtb` + `kona-v2.dtb` + `kona-v2.1.dtb` digabung berurutan (3 varian SoC) |
 
 `DEVICE` default `r8q`; fragment per-device tersedia untuk `r8q`, `y2q`, `z3q`, `c1q`, `c2q`, `x1q`, `f2q`, `bloomxq`, `gts7*`.
+
+**r8s tidak punya fragment sendiri.** Tree ini hanya menyediakan `vendor/samsung/r8q.config`,
+jadi `build.sh` memetakan `DEVICE=r8s` → fragment `r8q`:
+
+```bash
+SEC_DEVICE="$DEVICE"
+case "$DEVICE" in
+  r8s) SEC_DEVICE="r8q" ;;
+esac
+```
+
+Ini aman karena `r8q.config` mengatur hal-hal level platform kona (bukan peripheral
+spesifik model), dan `dtb` 3-blob di paket sudah mencakup `soc_rev` yang dipakai
+`r8s`. Yang **tidak** dibawa adalah overlay `dtbo` — dan memang tidak boleh.
 
 ### Syarat host: glibc ≥ 2.38
 
@@ -127,12 +161,79 @@ Default-nya **memperbaiki tiga kelemahan** paket aslinya:
 
 | Asli | Di toolkit ini |
 |---|---|
-| `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q`, sisanya dikomentari |
+| `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q` … `name4=r8qxxx` |
 | `dd` mentah ke `vbmeta` | blok dihapus, `vbmeta.img` dibuang dari zip |
 | `dd` mentah ke `dtbo` | blok dihapus, `dtbo.img` dibuang dari zip |
 
 Perilaku asli: `./toolkit/package.sh --keep-dtbo --keep-vbmeta`
 (dengan `--keep-dtbo`, `dtbo.img` diambil dari hasil build, bukan dari template).
+
+### Daftar device di `anykernel.sh`
+
+`--device` menerima daftar dipisah koma, dan itu yang dipakai CI:
+
+```bash
+./toolkit/package.sh --device "r8q,r8s,r8qxx,r8qxxx"
+```
+
+Hasilnya di `anykernel.sh`:
+
+```
+do.devicecheck=1
+device.name1=r8q
+device.name2=r8s
+device.name3=r8qxx
+device.name4=r8qxxx
+# device.name5=c2q  (dimatikan: kernel ini untuk r8q,r8s,r8qxx,r8qxxx)
+```
+
+`r8qxx`/`r8qxxx` adalah varian regional S20 FE 5G. `r8s` = S20 FE 4G Snapdragon.
+Baris device lain di template dikomentari, bukan dihapus, supaya kelihatan apa yang
+sengaja dimatikan.
+
+Kenapa `dtbo`/`vbmeta` **tidak** ikut ditulis: paket Shadow-One melakukan `dd` mentah ke
+keduanya, dan `dtbo.img`-nya hanya berisi overlay `r8q` (string model `SM-G781B REV01
+ENDC` / `ENDC_CHINA`). Kalau itu ditanam ke `r8s`, hasilnya paling baik tidak ngefek,
+paling buruk bootloop. Jadi paket kita membiarkan dtbo/vbmeta perangkat apa adanya.
+
+## Status SUSFS: eksperimental, default OFF
+
+Kernel ini bisa membawa SUSFS, tapi **belum dinyalakan** karena satu alasan teknis yang
+tidak bisa diakali dari sisi config:
+
+| Komponen | Versi | ABI |
+|---|---|---|
+| `susfs4ksu` (simonpunk, branch `kernel-4.19`) | **v1.5.5** | v1 |
+| sKernelSU `v3.3.0-25` / `v3.3.1+63` (supercall) | — | **v2** |
+
+Supercall di sKernelSU memanggil `SUSFS_MAGIC`, `CMD_SUSFS_ADD_SUS_PATH_LOOP`,
+`susfs_add_sus_path_loop()`, `susfs_show_variant()`, `susfs_get_enabled_features()`,
+`susfs_set_avc_log_spoofing()`, `susfs_is_current_proc_umounted()`,
+`susfs_start_sdcard_monitor_fn()` — **tidak satu pun** ada di v1.5.5. Run
+`46931734475` membuktikannya:
+
+```
+supercall/supercall.c:96: error: use of undeclared identifier 'SUSFS_MAGIC'
+supercall/dispatch.c:102: error: use of undeclared identifier 'susfs_start_sdcard_monitor_fn'
+fatal error: too many errors emitted
+```
+
+Yang sudah dikerjakan dan disimpan di repo ini (siap dipakai begitu port v2 untuk 4.19 ada):
+
+* `toolkit/susfs/50_add_susfs_in_kernel-4.19-samsung.patch` — 85 KB, 22 file, **lolos
+  `git apply --check`** di tree ini. Bukan patch upstream mentah: `vfs_create_mount()`,
+  `clone_mnt()`/`alloc_vfsmnt()` 3-arg, dan slot `ANDROID_KABI_USE(8, ...)` di
+  `task_struct` sudah disesuaikan dengan bentuk tree Samsung ini.
+* `susfs_init()` diubah jadi `int` + didaftarkan lewat `late_initcall()` — di fork ini
+  tidak ada pemanggil `susfs_init()` dari KernelSU.
+* `toolkit/configs/susfs.fragment` — flag `CONFIG_KSU_SUSFS_*` (sus_path, sus_mount,
+  sus_kstat, spoof_uname, open_redirect, hide symbols, spoof cmdline), `SUS_MAP` dan
+  `SUS_MEMFD` sengaja off karena butuh hook yang belum ada di 4.19.
+* Workaround bug Makefile sKernelSU (`$(info ... found!)` menyisakan ` found!` di awal
+  baris → `missing separator`) sudah otomatis di `build.sh`.
+
+Cara mencoba kalau kamu punya patch v2: `./toolkit/build.sh --opt gaming --susfs`.
+Kalau ROM tidak mau boot, balik ke default (`--no-susfs`).
 
 ## Soal `Image` vs `Image.gz-dtb`
 
@@ -158,14 +259,17 @@ hanya untuk dibaca/direferensikan.
 
 | Skrip | Diuji pada | Hasil |
 |---|---|---|
-| `build.sh` | GitHub Actions `ubuntu-24.04` | **BERHASIL**: `Image` 35.176.472 B, `dtb` 3 blob, `dtbo.img` 4.786.669 B, ~9–12 menit |
+| `build.sh` | GitHub Actions `ubuntu-24.04` | **BERHASIL** (run `46691516233`, 14/14 job hijau): `Image` 35.176.472 B, `dtb` 3 blob, `dtbo.img` 4.786.669 B, ~9–12 menit |
+| `build.sh --opt gaming` | GitHub Actions `ubuntu-24.04` | config terverifikasi lokal: `DEFAULT_BBR=y`, `DEFAULT_TCP_CONG="bbr"`, `CPU_BOOST=y`, `MSM_PERFORMANCE=y`, `IOSCHED_BFQ=y`, `NET_SCH_CAKE=y`, `ZRAM_DEF_COMP_ZSTD=y`, uclamp on, debug off |
+| `build.sh --susfs` | GitHub Actions run `46931734475` | **GAGAL** — ABI SUSFS v1.5.5 vs supercall v2 (lihat bagian di atas) |
 | `verify.sh` | hasil build CI + `Image.gz-dtb` Astral | 7 opsi wajib OK, gabungan dtb 3 blob terkonfirmasi |
 | `package.sh` | lokal (fixture Astral) + CI | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
+| `package.sh --device "r8q,r8s,r8qxx,r8qxxx"` | dry-run lokal | `device.name1..4` benar, `name5` dikomentari, dua blok `dd` hilang |
 | `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |
 | `extract.py config` | `Image.gz-dtb` Astral | 6.489 baris config terekstrak |
 | `extract.py dtb` | `dtb` Astral | 3 blob, msm_id 356, soc_rev 0x10000 / 0x20000 / 0x20001 |
-| `build-kernel.yml` | parser YAML + 5 run nyata | valid, 10 step, 4 input |
+| `build-kernel.yml` | parser YAML + run nyata | valid, input `opt`/`susfs`/`ksu_ref`/`localversion` |
 
 Hasil build kita vs paket Astral: `dtb` 1.370.536 B vs 1.369.200 B (+1.336 B),
 `dtbo.img` 4.786.669 B vs 4.786.536 B (+133 B). Selisih sekecil itu menunjukkan
@@ -192,6 +296,9 @@ Jadi Image selalu menyimpan defconfig tetap (`CONFIG_LOCALVERSION="-perf"`,
 file `.config` polos. Kalau kamu hanya punya zip flashable tanpa `out/`, anggap
 nilai IKCONFIG sebagai referensi notation, bukan bukti config build-mu.
 
-> Catatan jujur: `build.sh` belum pernah dieksekusi sampai selesai. Mesin ini Windows dan
-> WSL diblokir kebijakan keamanan. Yang sudah terverifikasi: alur config, nama fragment,
-> target make, dan cara penggabungan dtb — semuanya dicocokkan dengan `build.sh` upstream.
+> Catatan jujur: kernel ini **belum pernah di-boot di perangkat sungguhan** — mesin
+> pengembangnya Windows dan WSL diblokir kebijakan keamanan, jadi semua verifikasi
+> dilakukan di runner CI (compile + cek binary). Yang sudah terverifikasi: alur config,
+> nama fragment, target make, cara penggabungan dtb, dan isi `anykernel.sh`. Yang belum:
+> apakah ia boot di OneUI/LineageOS versi tertentu. Selalu simpan boot image asli sebelum
+> flash.

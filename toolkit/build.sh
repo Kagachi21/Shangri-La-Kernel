@@ -465,10 +465,12 @@ check_effective() {
 }
 check_effective
 
-# IKCONFIG di Image dihasilkan saat syncconfig. Tanpa ini, config_data.h masih
-# berisi config SEBELUM fragment digabung — Image terlihat "BBR/UCLAMP mati"
-# padahal .config akhir sudah benar. Paksa sinkronisasi sebelum kompilasi.
+# IKCONFIG TIDAK dibaca dari .config: kernel/kernel/Makefile:132 menggzip
+# arch/arm64/configs/stock-defconfig (file tetap). syncconfig saja tidak cukup —
+# /proc/config.gz tetap melaporkan config lama walaupun .config sudah benar.
+# Salin .config final ke file sumber itu SEBELUM Image dikompilasi.
 make "${MAKE_ARGS[@]}" syncconfig >/dev/null
+cp -f "$OUT_DIR/.config" "$KERNEL_DIR/arch/arm64/configs/stock-defconfig"
 
 # -------------------------------------------------------------------- build
 # Catatan urutan (diverifikasi dari log CI, bukan asumsi):

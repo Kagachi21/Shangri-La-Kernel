@@ -360,20 +360,22 @@ resep build-nya setara dengan pembuat paket aslinya.
 
 ## Jebakan IKCONFIG (sudah ditangani)
 
-`/proc/config.gz` di kernel ini **bukan** config hasil build-mu. Di `kernel/Makefile:132`:
+Dulu `/proc/config.gz` di kernel ini **bukan** config hasil build-mu. Di
+`kernel/kernel/Makefile:132`:
 
 ```make
 $(obj)/config_data.gz: arch/arm64/configs/stock-defconfig FORCE
 ```
 
-Jadi Image selalu menyimpan defconfig tetap (`CONFIG_LOCALVERSION="-perf"`,
+Jadi Image menyimpan defconfig tetap (`CONFIG_LOCALVERSION="-perf"`,
 `CONFIG_KFENCE=y`, `DEFAULT_TCP_CONG="cubic"`) walaupun build sebenarnya memakai
-`:ShangriLa`, KFENCE off, dan BBR. UTS string tetap benar karena dihasilkan dari
-`utsrelease.h`, sehingga dua sumber itu terlihat bertentangan.
+`:ShangriLa`, KFENCE off, dan BBR. `syncconfig` tidak menyelesaikan ini karena
+yang digzip adalah file defconfig tetap, bukan `.config`.
 
-`verify.sh` mengambil `out/.config` bila ada; `extract.py check/config` juga menerima
-file `.config` polos. Kalau kamu hanya punya zip flashable tanpa `out/`, anggap
-nilai IKCONFIG sebagai referensi notation, bukan bukti config build-mu.
+Sejak r4, `build.sh` menjalankan `syncconfig` lalu menyalin `$OUT_DIR/.config`
+ke `arch/arm64/configs/stock-defconfig` sebelum `Image` dikompilasi. Dengan itu
+IKCONFIG di `Image` mengikuti config akhir. `verify.sh` tetap mengutamakan
+`out/.config`; `extract.py check/config` juga menerima file `.config` polos.
 
 > Catatan jujur: kernel ini **belum pernah di-boot di perangkat sungguhan** — mesin
 > pengembangnya Windows dan WSL diblokir kebijakan keamanan, jadi semua verifikasi

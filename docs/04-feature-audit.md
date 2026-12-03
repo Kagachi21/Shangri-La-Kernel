@@ -95,7 +95,7 @@ palsu dan berisiko. Karena itu tidak kami ship.
 | ZRAM zstd/lz4 | ✅ | verify CI: `CONFIG_ZRAM_DEF_COMP_ZSTD=y`; `CRYPTO_LZ4` + `CRYPTO_ZSTD` keduanya y |
 | Node `batt_slate_mode` / `store_mode` | ✅ | `drivers/battery_v2/sec_battery_sysfs.c:53,77`; `store_mode` benar memutus charging |
 | Debug/logging dimatikan | ✅ (r4) | fragment gaming mematikan `DEBUG_KERNEL`, `PRINTK_TIME`, `SCHED_DEBUG`, `SCHEDSTATS`, `TIMER_STATS` |
-| IKCONFIG sesuai .config akhir | ✅ (r4) | `build.sh` menjalankan `syncconfig` setelah fragment |
+| IKCONFIG sesuai .config akhir | ✅ (r4) | `build.sh` menyalin `.config` final ke `arch/arm64/configs/stock-defconfig` sebelum kompilasi; `syncconfig` saja tidak cukup karena `kernel/kernel/Makefile:132` menggzip file tetap itu |
 
 ### Tersedia tapi eksperimental / belum boot-test
 

@@ -22,10 +22,10 @@ if [ -z "$IMG" ]; then
 fi
 
 # Sumber config: out/.config adalah config FINAL yang dipakai gcc/clang.
-# IKCONFIG di Image TIDAK bisa dipakai di tree ini — kernel/Makefile:132
-# membuat config_data.gz dari arch/arm64/configs/stock-defconfig (file tetap),
-# jadi /proc/config.gz selalu melaporkan config lama walaupun build sudah
-# memakai fragment optimasi.
+# Catatan IKCONFIG: kernel/kernel/Makefile:132 menggzip
+# arch/arm64/configs/stock-defconfig, bukan .config. build.sh sekarang menyalin
+# .config final ke file itu sebelum kompilasi, jadi /proc/config.gz ikut benar.
+# Tetap utamakan out/.config karena lebih langsung dan tidak bergantung Image.
 CFG="$IMG"
 if [ -f "$OUT_DIR/.config" ]; then CFG="$OUT_DIR/.config"; fi
 

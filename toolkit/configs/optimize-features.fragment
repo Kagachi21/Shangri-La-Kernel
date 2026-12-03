@@ -29,8 +29,11 @@ CONFIG_KALLSYMS_ALL=y
 # CONFIG_SCHED_AUTOGROUP is not set
 # CONFIG_FAIR_GROUP_SCHED is not set
 
-# 4) CPU_BOOST — input boost Qualcomm: freq naik sesaat saat ada interaksi.
-CONFIG_CPU_BOOST=y
+# 4) CPU_BOOST — DIBUANG, tidak dipakai.
+#    Alasan lengkap ada di optimize-gaming.fragment: `CPU_EVENT_BOOST` sudah
+#    `default y` di tree ini sehingga input boost memang sudah jalan, dan
+#    cpu-boost.c menambah handler input kedua di atas touchscreen.
+# CONFIG_CPU_BOOST is not set
 
 # 5) BFQ per-cgroup — I/O adil antar grup, bukan hanya antar proses.
 #    URUTAN: fragment ini wajib di-apply paling akhir (lihat build.sh).
@@ -40,9 +43,14 @@ CONFIG_CPU_BOOST=y
 #    47161923511.
 CONFIG_BFQ_GROUP_IOSCHED=y
 
-# 6) Writeback throttling — cegah dirty page membanjiri storage saat tulis besar.
-CONFIG_BLK_WBT=y
-CONFIG_BLK_WBT_MQ=y
+# 6) Writeback throttling — DIBUANG.
+#    BLK_WBT/BLK_WBT_MQ default n di block/Kconfig, jadi ini murni tambahan
+#    kita. Di atas UFS + F2FS Samsung, WBT menambah antrean di jalur tulis dan
+#    bisa berubah jadi stall yang terasa sebagai lag. Manfaatnya (meratakan
+#    writeback latar) tidak sepadan dengan risikonya di build yang belum
+#    boot-test.
+# CONFIG_BLK_WBT is not set
+# CONFIG_BLK_WBT_MQ is not set
 
 # 7) CPU isolation — hanya dibutuhkan kalau mau isolcpus untuk pinning.
 #    Tidak berefek apa pun kalau tidak dipakai.

@@ -1,9 +1,10 @@
 # Profil gaming: latensi rendah + throughput tinggi, tanpa overclock.
 # Semua simbol diverifikasi ada di tree 4.19.325 ini (lihat Kconfig masing-masing).
 #
-# Catatan: beberapa hal yang biasanya disebut "optimasi gaming" ternyata SUDAH
-# aktif di tree ini lewat kona-perf_defconfig / kona-sec-common.config, jadi
-# tidak diulang di sini:
+# ATURAN DI FILE INI: jangan menimpa pilihan yang sudah dibuat Samsung untuk
+# tree ini kecuali ada alasan yang bisa ditunjukkan. Beberapa hal yang biasanya
+# disebut "optimasi gaming" ternyata SUDAH aktif lewat kona-perf_defconfig /
+# kona-sec-common.config, jadi tidak diulang:
 #   CONFIG_LRU_GEN=y + CONFIG_LRU_GEN_ENABLED=y   (MGLRU aktif sejak boot)
 #   CONFIG_UCLAMP_TASK=y, CONFIG_UCLAMP_TASK_GROUP=y, BUCKETS_COUNT=20
 #   CONFIG_SCHED_MC=y, CONFIG_PSI=y
@@ -13,47 +14,65 @@
 # KPROBES sampai sekarang masih not set, jadi nyalakan eksplisit.
 CONFIG_KPROBES=y
 
-# CPU / scheduler
+# ---------------------------------------------------------------- CPU/scheduler
 CONFIG_UCLAMP_TASK=y
 CONFIG_UCLAMP_TASK_GROUP=y
 # JANGAN turunkan UCLAMP_BUCKETS_COUNT: rentangnya 5..20, makin besar makin halus
 # granulasi clamp. Samsung sudah pakai 20 (maksimum). Memaksa 5 = presisi turun.
-CONFIG_CPU_BOOST=y
 CONFIG_CPU_EVENT_BOOST=y
 CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
-#
+CONFIG_PSI=y
+
+# CONFIG_CPU_BOOST SENGAJA TIDAK DIPAKAI.
+#  (1) Tidak perlu: `config CPU_EVENT_BOOST` di drivers/cpufreq/Kconfig sudah
+#      `default y`, jadi input/frame-ready boost memang sudah jalan di config
+#      Samsung. CPU_BOOST hanya menambah handler input kedua.
+#  (2) Berisiko: cpu-boost.c mendaftarkan input_handler yang match ke semua
+#      perangkat multitouch lalu memanggil input_open_device() pada touchscreen
+#      (zinitix ZT7650 di r8q). Jalur tambahan di perangkat yang paling tidak
+#      boleh bermasalah.
+# CONFIG_CPU_BOOST is not set
+
+# CONFIG_HZ_250 SENGAJA TIDAK DIPAKAI.
+# `vendor/kona-perf_defconfig` memilih HZ_300. Memaksa 250 menimpa pilihan
+# Samsung untuk tree ini; HZ memengaruhi granularitas scheduler dan semua
+# timeout berbasis jiffies di driver Samsung. Bukan tempat untuk "optimasi".
+CONFIG_HZ_300=y
+
 # JANGAN nyalakan CONFIG_MSM_PERFORMANCE.
 # Driver itu (#include <linux/sched/core_ctl.h>) tidak bisa dikompilasi di tree
 # ini: core_ctl sudah dihapus, header-nya tidak ada di mana pun. Terbukti di
 # run 46933208180 -> "fatal error: 'linux/sched/core_ctl.h' file not found".
 # Kconfig-nya sendiri default n, artinya Samsung juga mematikannya.
-#
-# Timer: kona-perf_defconfig memakai HZ_300; 250 lebih murah untuk timer tick.
-CONFIG_HZ_250=y
-# CONFIG_HZ_300 is not set
 
-# Memori / I/O
-CONFIG_PSI=y
+# ---------------------------------------------------------------- Memori / I/O
 CONFIG_IOSCHED_BFQ=y
 # Kyber ADA di block/Kconfig.iosched dan aman dikompilasi. Default scheduler
 # tetap SSG karena tree ini tidak punya simbol CONFIG_DEFAULT_IOSCHED sama
 # sekali; kyber bisa dipilih lewat sysfs/cmdline. JANGAN mq-deadline:
 # block/mq-deadline.c di tree 4.19 ini gagal compile (run 47138407201).
 CONFIG_MQ_IOSCHED_KYBER=y
-# zstd: rasio kompresi ~30% lebih baik dari lzo-rle -> lebih banyak app yang
-# selamat di background saat pindah game. Kompresi lebih lambat, tapi
-# dekompresi setara. Kalau lebih suka latensi tulis minimum, pakai LZ4.
-CONFIG_ZRAM_DEF_COMP_ZSTD=y
-#
-# Network: BBR + fq/cake untuk ping rendah saat game online
+
+# CONFIG_ZRAM_DEF_COMP_ZSTD SENGAJA TIDAK DIPAKAI.
+# Default Kconfig zram di tree ini ZRAM_DEF_COMP_LZORLE (lzo-rle). zstd memberi
+# rasio lebih baik tapi CPU-nya paling mahal dari semua backend. zram dipakai
+# terus-menerus, jadi ongkos CPU-nya dibayar sepanjang waktu -> panas.
+# Backend zstd tetap TERSEDIA (ZRAM_BACKEND_ZSTD=y dari defconfig Samsung),
+# jadi userspace masih bisa pindah lewat /sys/block/zram0/comp_algorithm.
+# CONFIG_ZRAM_DEF_COMP_ZSTD is not set
+
+# ---------------------------------------------------------------- Network
+# BBR + fq/cake untuk ping rendah saat game online. Tidak menyentuh CPU saat
+# idle, jadi aman.
 CONFIG_TCP_CONG_BBR=y
 CONFIG_DEFAULT_BBR=y
 CONFIG_DEFAULT_TCP_CONG="bbr"
 CONFIG_NET_SCH_FQ=y
 CONFIG_NET_SCH_FQ_CODEL=y
 CONFIG_NET_SCH_CAKE=y
-#
-# Buang overhead debug (produksi)
+
+# ---------------------------------------------------------------- Buang debug
+# Overhead debug dibuang untuk produksi.
 # CONFIG_DEBUG_KERNEL is not set
 # CONFIG_PRINTK_TIME is not set
 # CONFIG_SCHED_DEBUG is not set
@@ -64,3 +83,14 @@ CONFIG_NET_SCH_CAKE=y
 # CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
 # CONFIG_SLUB_DEBUG is not set
 
+# ---------------------------------------------------------------- Oops handling
+# Config bawaan: CONFIG_PANIC_ON_OOPS=y + CONFIG_PANIC_TIMEOUT=-1.
+# Kombinasi itu berarti: satu oops/WARN di driver mana pun -> panic -> dan
+# karena timeout -1, device TIDAK pernah reboot sendiri. Layar berhenti di logo,
+# tidak bisa disentuh, harus force-reboot. Itu persis gejala "hang".
+#
+# Dengan PANIC_ON_OOPS mati, oops tetap dicatat ke dmesg dan /sys/fs/pstore
+# (PSTORE_RAM=y, PSTORE_CONSOLE=y, SEC_DEBUG=y sudah aktif dari config Samsung),
+# tapi sistem tidak dibekukan. Ini tidak memperbaiki bug yang menyebabkan oops —
+# hanya membuatnya terlihat dan tidak fatal. Panic sungguhan tetap panic.
+# CONFIG_PANIC_ON_OOPS is not set

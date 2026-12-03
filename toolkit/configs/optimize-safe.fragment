@@ -44,5 +44,13 @@ CONFIG_DEFAULT_TCP_CONG="bbr"
 CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 # CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE is not set
 
-# 5. ZRAM: kompresi zstd (rasio lebih baik dari lz4, CPU sedikit lebih kerja).
-CONFIG_ZRAM_DEF_COMP_ZSTD=y
+# 5. ZRAM: BIARKAN default tree (lzo-rle).
+#    Versi sebelumnya di sini memaksa ZRAM_DEF_COMP_ZSTD=y dengan alasan rasio.
+#    Itu keliru untuk zram yang dipakai terus-menerus: zstd punya CPU cost
+#    paling tinggi dari semua backend, dan biayanya dibayar sepanjang waktu —
+#    bukan sekali saat menulis. Bersama swappiness tinggi hasilnya kernel yang
+#    mengompres terus di latar belakang: panas saat idle + stutter.
+#    Backend zstd tetap tersedia (ZRAM_BACKEND_ZSTD=y dari defconfig Samsung),
+#    jadi masih bisa dipilih lewat /sys/block/zram0/comp_algorithm.
+# CONFIG_ZRAM_DEF_COMP_ZSTD is not set
+# CONFIG_ZRAM_DEF_COMP_LZORLE=y

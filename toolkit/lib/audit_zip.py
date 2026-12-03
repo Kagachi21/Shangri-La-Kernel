@@ -39,10 +39,6 @@ REQUIRED = {
     'CONFIG_SECCOMP': 'y',
     'CONFIG_SECCOMP_FILTER': 'y',
     'CONFIG_KALLSYMS_ALL': 'y',
-    'CONFIG_CPU_BOOST': 'y',
-    'CONFIG_BFQ_GROUP_IOSCHED': 'y',
-    'CONFIG_BLK_WBT': 'y',
-    'CONFIG_BLK_WBT_MQ': 'y',
     'CONFIG_CPU_ISOLATION': 'y',
     'CONFIG_ARCH_KONA': 'y',
     'CONFIG_EROFS_FS': 'y',
@@ -51,9 +47,30 @@ REQUIRED = {
     'CONFIG_FS_ENCRYPTION': 'y',
 }
 
-# Harus tetap mati. SCHED_AUTOGROUP men-select FAIR_GROUP_SCHED, dan
-# fair.c:12984 memakai p->__state (5.14+) — menyalakannya langsung gagal compile.
-FORBIDDEN = ['CONFIG_SCHED_AUTOGROUP', 'CONFIG_FAIR_GROUP_SCHED']
+# Harus tetap mati. Dua kelompok:
+#
+# 1. Tidak bisa dikompilasi di tree ini.
+#    SCHED_AUTOGROUP men-select FAIR_GROUP_SCHED, dan fair.c:12984 memakai
+#    p->__state (5.14+) — menyalakannya langsung gagal compile.
+#
+# 2. Sumber panas/lag yang sudah dibuktikan lewat config, bukan dugaan.
+#    CPU_BOOST      handler input kedua di atas touchscreen; CPU_EVENT_BOOST
+#                   sudah default y sehingga tidak ada yang hilang.
+#    BLK_WBT(_MQ)   default n; menambah antrean di jalur tulis UFS+F2FS.
+#    ZRAM zstd      CPU cost paling tinggi untuk zram yang jalan terus.
+#    HZ_250         menimpa HZ_300 pilihan kona-perf_defconfig.
+FORBIDDEN = [
+    'CONFIG_SCHED_AUTOGROUP',
+    'CONFIG_FAIR_GROUP_SCHED',
+    'CONFIG_CPU_BOOST',
+    'CONFIG_BLK_WBT',
+    'CONFIG_BLK_WBT_MQ',
+    'CONFIG_ZRAM_DEF_COMP_ZSTD',
+    'CONFIG_HZ_250',
+]
+
+# Harus menyala: HZ Samsung untuk tree ini.
+EXPECT_ON = ['CONFIG_HZ_300']
 
 # Nama grup pwrlevels di kona-v2-gpu.dtsi -> speed-bin. Urutan tabel di dtsi
 # tidak sama dengan urutan bin; pemetaan ini yang dipakai driver.
@@ -148,6 +165,9 @@ def check_config(cfg_text):
         got = d.get(sym, 'n')
         if got != want:
             bad.append((sym, want, got))
+    for sym in EXPECT_ON:
+        if d.get(sym) != 'y':
+            bad.append((sym, 'y', d.get(sym, 'n')))
     for sym in FORBIDDEN:
         if d.get(sym) == 'y':
             bad.append((sym, 'n', 'y'))
@@ -184,6 +204,8 @@ def main(argv):
     _d, bad = check_config(cfg)
     for sym in REQUIRED:
         print('  %s %s' % ('OK  ' if _d.get(sym) == 'y' else 'FAIL', sym))
+    for sym in EXPECT_ON:
+        print('  %s %s (harus nyala)' % ('OK  ' if _d.get(sym) == 'y' else 'FAIL', sym))
     for sym in FORBIDDEN:
         print('  %s %s (harus mati)' % ('OK  ' if _d.get(sym) != 'y' else 'FAIL', sym))
     for sym, want, got in bad:

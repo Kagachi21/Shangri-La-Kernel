@@ -18,7 +18,7 @@
 #   ./toolkit/build.sh --opt extra         # optimasi tambahan
 #   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
 #   ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS
-#   ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
+#   ./toolkit/build.sh --swappiness        # aktifkan patch swappiness=188 (default mati)
 #   ./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
 #   ./toolkit/build.sh --gpu-uv            # UV 2 corner OPP GPU (ekperimental)
 #   ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
@@ -55,8 +55,14 @@ DO_KSU=1
 # kalau patch ABI-nya sudah cocok.
 DO_SUSFS=0
 # swappiness 188 (patch toolkit/patches/0100): anon lebih dipilih masuk zram
-# daripada page cache file dibuang. Matikan dengan --no-swappiness.
-DO_SWAPPINESS=1
+# daripada page cache file dibuang.
+#
+# DEFAULT MATI. Patch itu sendiri sudah memperingatkan bahwa ia menaikkan beban
+# kompresi zram; dikombinasikan dengan ZRAM_DEF_COMP=zstd (CPU paling mahal)
+# hasilnya adalah kernel yang terus mengompres di latar belakang -> panas saat
+# idle dan stutter. Nilai stock tree ini 100, dan itu yang dipakai sekarang.
+# Nyalakan sendiri kalau memang mau: --swappiness
+DO_SWAPPINESS=0
 # OC/UV GPU mengubah device-tree, bukan config. Default MATI karena stabilitas
 # tiap unit silikon hanya bisa dibuktikan di perangkat, bukan di runner.
 DO_GPU_OC=0
@@ -106,6 +112,7 @@ while [ $# -gt 0 ]; do
     --no-susfs)     DO_SUSFS=0; shift ;;
     --susfs)        DO_SUSFS=1; shift ;;
     --no-swappiness) DO_SWAPPINESS=0; shift ;;
+    --swappiness) DO_SWAPPINESS=1; shift ;;
     --gpu-oc)       DO_GPU_OC=1; shift ;;
     --gpu-683)      DO_GPU_683=1; shift ;;
     --gpu-uv)       DO_GPU_UV=1; shift ;;

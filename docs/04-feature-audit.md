@@ -102,7 +102,7 @@ palsu dan berisiko. Karena itu tidak kami ship.
 | Permintaan | Status | Catatan |
 |---|---|---|
 | GPU 670/683 MHz @ NOM/SVS_L2 | ⚠️ | OPP 670 sudah `262` (NOM+6), **bukan** NOM_L1(320) — sudah memenuhi. OPP 305–441 sudah `16` (retention), lebih rendah dari MIN_SVS(48) — tidak bisa diturunkan lagi. Entry **683 MHz tidak ada di source mana pun**; ditambahkan hanya lewat `--gpu-683`, build-test, risiko PLL/gpu fault |
-| CFI ARM64 | ⚠️ | `--cfi`, 14/14 build sukses, belum boot-test |
+| CFI ARM64 | ⚠️ | `--cfi` build sukses (run `47147392683`), `CFI_CLANG=y` + `CFI_PERMISSIVE=y`, `Image` 39.817.240 B. Belum boot-test |
 | SUSFS | ⚠️ | Default **off**: patch 4.19 yang ada masih ABI v1.5.5, sedangkan sKernelSU v3.3.0-25 memakai ABI v2.x. `--susfs` tetap tersedia sebagai eksperimen |
 | SukiSU-Nova | ❌ | Compile gagal di 4.19: `MODULE_IMPORT_NS`, `seccomp.filter`, `__NR_reboot` (API GKI ≥ 5.9). Manager Nova hanya cocok kernel Nova |
 

@@ -43,6 +43,7 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 18 | OC sistem Shadow-One | ❌ | Tidak ada. Tabel GPU Shadow **identik byte demi byte** dengan hasil build kita (puncak bin0 840 MHz). Scan biner: `konabess=0`, `gpu_oc=0`, `undervolt=0`; kecocokan `undervoltage` berasal dari driver charger, bukan UV GPU |
 | 19 | OC GPU | ⚠️ | `toolkit/lib/gpu_oc.py --oc`, flag `--gpu-oc`. Naik satu tingkat: bin 1/2/4 670→840, bin 3 525→670, bin 0 sudah maksimal. Tegangan tidak diubah |
 | 20 | Undervolt | ⚠️ / ❌ | GPU: `--gpu-uv`, corner 840 MHz 278→262 dan 670 MHz 262→230 (konstanta RPMh yang sudah dipakai OPP lain). **CPU: tidak mungkin dari kernel** — lihat belakang |
+| 20b | **OC+UV digabung (GPU tuned)** | ⚠️ | `--gpu-tuned` / input `gpu_tuned`. Satu jalur: freq naik satu tingkat, tegangan mengikuti corner frekuensi lama → bin 1/2/4 `670@262` jadi `840@262`, bin 3 `525@192` jadi `670@230`. Bin 0 tetap `840@278` (puncak tabel, tidak di-UV). Bus DDR 840 dan 670 sama-sama level 11, jadi tidak ada corner bus baru |
 | 21 | Optimasi "RedMagic 11 Pro" | ✅* | Profil `gaming`: `CPU_BOOST`, `CPU_EVENT_BOOST`, `schedutil`, BFQ, zstd, PSI, BBR+fq/fq_codel/CAKE, debug off. *) tanpa overclock/tegangan/thermal dimatikan; RedMagic punya kipas aktif & 165 Hz yang tidak bisa ditiru kernel |
 | 22 | Pakai di One UI 8.0 atau AOSP | ✅* | `supported.versions=14 - 17` (One UI 8 = Android 16, masuk rentang). AnyKernel3 mengganti kernel di `boot` dan **mempertahankan ramdisk ROM**, tetapi menimpa `dtbo` dari tree yang sama dan menulis `vbmeta` flags=3 — jadi tetap perlu ROM dengan DTS/overlay yang cocok. *) tetap belum boot-test |
 
@@ -85,12 +86,13 @@ palsu dan berisiko. Karena itu tidak kami ship.
 
 | Permintaan | Status | Bukti |
 |---|---|---|
-| `CONFIG_SCHED_WALT=y` | ❌ | Simbol `SCHED_WALT` tidak ada di Kconfig tree ini; `kona-perf_defconfig` juga tidak memuatnya. Yang aktif EEVDF + CASS + PELT (lihat `docs/03-gaming-susfs-r8s.md`), jadi WALT tidak bisa dinyalakan tanpa backport kode |
+| `CONFIG_SCHED_WALT=y` | ❌ | Simbol `SCHED_WALT` tidak ada di Kconfig tree ini; `kona-perf_defconfig` juga tidak memuatnya. Yang aktif EEVDF + CASS + PELT (lihat `docs/03-gaming-susfs-r8s.md`). **Dikonfirmasi ulang 2026-12-04:** kernel pembanding Shadow (`4.19.325-Shadow-9d3633a1`) memang `CONFIG_SCHED_WALT=y`, tetapi tree notKernel tidak punya `kernel/sched/walt.c`/`walt.h` sama sekali — hanya `cass.c` + `cass_rt.h`, dan `include/trace/events/walt.h` yang tidak di-include siapa pun. Jadi WALT itu soal **sumber yang tidak ada**, bukan config yang belum dinyalakan; butuh port ribuan baris. Repo kernel juga hanya punya satu branch (`staging`), tidak ada branch WALT |
 | MGLRU | ✅ | `LRU_GEN=y` + `LRU_GEN_ENABLED=y` |
 | `CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y` | ✅ | Aktif |
 | Uclamp task/group | ✅ | verify CI: `CONFIG_UCLAMP_TASK=y`, `UCLAMP_TASK_GROUP=y`, buckets 20 |
 | HZ 250 | ✅ (r4) | `CONFIG_HZ_250=y`, `CONFIG_HZ=250`, `HZ_300` off — diverifikasi dari IKCONFIG di `Image` run `47144997604` |
 | mq-deadline / kyber / BFQ | ✅ / ⚠️ (r4) | `CONFIG_MQ_IOSCHED_KYBER=y` dan `CONFIG_IOSCHED_BFQ=y`. Default tetap **SSG** karena tree ini tidak punya simbol `CONFIG_DEFAULT_IOSCHED`; kyber/BFQ bisa dipilih lewat sysfs/cmdline. `mq-deadline` gagal compile di 4.19 ini |
+| Fitur dari pembanding Shadow (2026-12-04) | ✅ | `toolkit/configs/optimize-features.fragment` (profil `extra`+`gaming`): `SECCOMP`+`SECCOMP_FILTER` — **sebelumnya OFF**, jadi `struct seccomp` kosong dan kode seccomp KernelSU inert; `KALLSYMS_ALL`; `SCHED_AUTOGROUP`; `CPU_BOOST`; `BFQ_GROUP_IOSCHED`; `BLK_WBT`+`BLK_WBT_MQ`; `CPU_ISOLATION`. Hanya simbol yang benar-benar ada di Kconfig tree ini yang diambil |
 | BBR + fq/fq_codel/CAKE | ✅ | verify CI: `DEFAULT_TCP_CONG="bbr"`, `NET_SCH_CAKE=y` |
 | ZRAM zstd/lz4 | ✅ | verify CI: `CONFIG_ZRAM_DEF_COMP_ZSTD=y`; `CRYPTO_LZ4` + `CRYPTO_ZSTD` keduanya y |
 | Node `batt_slate_mode` / `store_mode` | ✅ | `drivers/battery_v2/sec_battery_sysfs.c:53,77`; `store_mode` benar memutus charging |

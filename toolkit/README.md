@@ -109,11 +109,26 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh --no-ksu            # buang KernelSU (sekaligus SUSFS)
 ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS (default)
 ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
-./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
-./toolkit/build.sh --gpu-uv            # UV 2 OPP GPU (ekperimental)
+./toolkit/build.sh --gpu-tuned          # OC+UV sekaligus, satu set angka (dianjurkan)
+./toolkit/build.sh --gpu-oc             # OC GPU satu tingkat saja (ekperimental)
+./toolkit/build.sh --gpu-uv             # UV 2 OPP GPU saja (ekperimental)
 ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
 KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh  # opsional: sKernelSU v3.3.1+63
 ./toolkit/build.sh --localversion ":Lycaon"
+
+### GPU tuned: OC dan UV jadi satu
+
+`--gpu-tuned` (atau input `gpu_tuned` di CI) menggabungkan keduanya dengan
+pasangan frekuensi/tegangan yang sudah dihitung, bukan dua operasi ditumpuk:
+
+| speed-bin | asal | hasil tuned |
+|---|---|---|
+| 0 | 840 @ 278 | 840 @ 278 (puncak tabel, tidak di-UV) |
+| 1 / 2 / 4 | 670 @ 262 | **840 @ 262** (+170 MHz, tegangan sama) |
+| 3 | 525 @ 192 | **670 @ 230** (+145 MHz, +1 corner) |
+
+Bus DDR untuk 840 dan 670 sama-sama level 11, jadi tidak ada corner bus baru.
+Kalau butuh kontrol terpisah, `--gpu-oc` dan `--gpu-uv` masih ada.
 
 ./toolkit/verify.sh
 ./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q v1"

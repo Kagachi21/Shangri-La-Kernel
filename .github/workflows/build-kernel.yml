@@ -46,7 +46,9 @@ on:
       - ".github/workflows/build-kernel.yml"
 
 concurrency:
-  group: build-${{ github.ref }}
+  # Varian berbeda (OC / UV / CFI) tidak boleh saling membatalkan; yang
+  # dibatalkan hanya run dengan konfigurasi identik di branch yang sama.
+  group: build-${{ github.ref }}-${{ inputs.opt || 'gaming' }}-${{ inputs.gpu_oc || 'false' }}-${{ inputs.gpu_uv || 'false' }}-${{ inputs.cfi || 'false' }}
   cancel-in-progress: true
 
 env:

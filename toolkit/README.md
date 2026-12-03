@@ -258,22 +258,59 @@ Manager KernelSU official tidak akan dikenali karena signature-nya beda.
 Kalau ingin versi `v3.3.1+63`: `KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh`,
 dan pakai APK `KernelSU_v3.3.1+63_32743-release.apk`.
 
-### SukiSU-Nova (manager yang dipakai user) — belum bisa di 4.19
+### SukiSU-Nova — backport 4.19 sudah jalan sebagian, BELUM bisa dipakai
 
-`KSU_SOURCE=sukisu-nova` tersedia, tapi **compile gagal** di kernel 4.19.325:
+`KSU_SOURCE=sukisu-nova` sekarang membawa backport nyata, bukan lagi gagal di
+baris pertama. Semua baris di bawah diverifikasi dari log CI lewat probe
+`drivers/kernelsu` (`.github/workflows/ksu-probe.yml`, `KSU_PROBE=1`) yang
+mengompilasi hanya direktori KernelSU — beberapa menit, bukan build penuh.
+Patcher: `toolkit/lib/ksu_nova_419.py` (menolak jalan kalau tree bukan 4.19).
+
+| Berkas | Celah API 4.19 | Perbaikan |
+|---|---|---|
+| `core/init.c` | `MODULE_IMPORT_NS` belum ada | dibatasi ke ≥ 5.3 |
+| `hook/setuid_hook.c` | `__NR_reboot`; `struct seccomp` kosong bila `CONFIG_SECCOMP=n` | `<asm/unistd.h>` + guard `#ifdef CONFIG_SECCOMP` |
+| `infra/seccomp_cache.c` | `SECCOMP_ARCH_NATIVE_NR`, `struct action_cache` (5.0) | seluruh cache jadi no-op |
+| `policy/app_profile.c` | `seccomp.filter_count`, `seccomp_filter_release()` | dibuang / `put_seccomp_filter()` |
+| `hook/syscall_hook_manager.c` | `register_trace_prio_sys_enter` (5.5) | `register_trace_sys_enter` |
+| `policy/allowlist.c`, `supercall/supercall.c` | `TWA_RESUME` (5.8) | `#define TWA_RESUME true` |
+| `infra/su_mount_ns.c` | `uapi/linux/mount.h` (5.2) | flag `MS_*` dari `uapi/linux/fs.h` |
+| `infra/file_wrapper.c` | `->iopoll` (5.1); `->remap_file_range` + `REMAP_FILE_DEDUP` (4.20) | di-guard per versi |
+| `manager/pkg_observer.c` | `fsnotify_ops->handle_inode_event` (5.9) | `->handle_event` + nama berkas string |
+| `extension/cpu_spoof.c` | `clocksource->vdso_clock_mode` (5.2) | di-guard |
+
+**Blocker terakhir: lapisan SELinux.** `selinux/rules.c` dan
+`selinux/sepolicy.c` ditulis untuk internal `policydb` 6.x:
 
 ```
-core/init.c:282        MODULE_IMPORT_NS(VFS_...)   -> makro tidak ada di 4.19
-hook/setuid_hook.c:31  current->seccomp.filter     -> field tidak ada
-hook/setuid_hook.c:31  __NR_reboot                 -> undeclared di arm64 4.19
-hook/setuid_hook.c:40  current->seccomp.mode       -> field tidak ada
+selinux/rules.c:54      selinux_state.policy_mutex      -> tidak ada di 4.19
+selinux/rules.c:62      struct selinux_policy           -> tidak ada; 4.19
+                                                           pakai selinux_state.ss->policydb
+selinux/sepolicy.c:574  struct filename_trans_key       -> beda total
+selinux/sepolicy.c:702  policydb.type_val_to_struct
+selinux/sepolicy.c:170  avtab_node vs struct flex_array
 ```
 
-SukiSU-Nova v3.0.0 ditulis untuk GKI ≥ 5.9, bukan 4.19. Manager
-`SukiSU_Nova_v3.0.0_35000-arm64-v8a-release.apk` hanya dikenali kernel SukiSU-Nova,
-jadi sementara ini pakai APK sKernelSU di atas, atau sediakan backport nyata untuk
-4.19. Patch `MODULE_IMPORT_NS` sudah ada di `build.sh`; dua error sekomp masih butuh
-backport.
+Ini bukan tambalan beberapa baris. `apply_kernelsu_rules()` — yang menulis
+aturan `ksu`/`ksu_file` ke policy — justru yang membuat root benar-benar
+berjalan; kalau dinetralkan, root rusak. Karena itu varian ini **tidak
+dipublikasikan sebagai siap pakai**.
+
+Jalan keluarnya terukur, bukan riset: **sKernelSU (pin notKernel) sudah punya
+`selinux/rules.c` + `sepolicy.c` yang 4.19-native** — `rules.c`-nya bahkan punya
+cabang `static struct policydb *get_policydb(void) { return
+&selinux_state.ss->policydb; }`. API `ksu_*` kedua fork nyaris identik
+(`ksu_allow`, `ksu_type`, `ksu_permissive`, `ksu_typeattribute`, ...), jadi
+menyalin lapisan SELinux dari sKernelSU ke SukiSU-Nova adalah pekerjaan yang
+jelas batasnya. Sampai itu selesai, pakai APK sKernelSU dengan kernel default —
+backport di atas tidak mengubah build default (`KSU_SOURCE=skernel`).
+
+> Catatan temuan: probe menunjukkan `# CONFIG_SECCOMP is not set` di `.config`
+> hasil resep `kona-perf_defconfig` + fragment. Artinya kode seccomp KernelSU
+> memang inert di build ini, dan guard `#ifdef CONFIG_SECCOMP` di atas wajib.
+> Nilai ini berbeda dari config yang tertanam di `Image` rilis r4
+> (`CONFIG_SECCOMP=y`) — perlu dikonfirmasi ulang di build penuh berikutnya.
+
 
 ## Status SUSFS: eksperimental, default OFF
 

@@ -89,13 +89,13 @@ palsu dan berisiko. Karena itu tidak kami ship.
 | MGLRU | ✅ | `LRU_GEN=y` + `LRU_GEN_ENABLED=y` |
 | `CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y` | ✅ | Aktif |
 | Uclamp task/group | ✅ | verify CI: `CONFIG_UCLAMP_TASK=y`, `UCLAMP_TASK_GROUP=y`, buckets 20 |
-| HZ 250 | ⚠️ (r4) | Fragment gaming menambahkan `CONFIG_HZ_250=y`; base `kona-perf_defconfig` memakai HZ_300. Verifikasi akhir di build r4 |
-| mq-deadline / kyber / BFQ | ⚠️ (r4) | BFQ sudah y; kyber diaktifkan di r4. Default tetap SSG karena tree ini tidak punya simbol `CONFIG_DEFAULT_IOSCHED`. `mq-deadline` gagal compile di 4.19 ini |
+| HZ 250 | ✅ (r4) | `CONFIG_HZ_250=y`, `CONFIG_HZ=250`, `HZ_300` off — diverifikasi dari IKCONFIG di `Image` run `47144997604` |
+| mq-deadline / kyber / BFQ | ✅ / ⚠️ (r4) | `CONFIG_MQ_IOSCHED_KYBER=y` dan `CONFIG_IOSCHED_BFQ=y`. Default tetap **SSG** karena tree ini tidak punya simbol `CONFIG_DEFAULT_IOSCHED`; kyber/BFQ bisa dipilih lewat sysfs/cmdline. `mq-deadline` gagal compile di 4.19 ini |
 | BBR + fq/fq_codel/CAKE | ✅ | verify CI: `DEFAULT_TCP_CONG="bbr"`, `NET_SCH_CAKE=y` |
 | ZRAM zstd/lz4 | ✅ | verify CI: `CONFIG_ZRAM_DEF_COMP_ZSTD=y`; `CRYPTO_LZ4` + `CRYPTO_ZSTD` keduanya y |
 | Node `batt_slate_mode` / `store_mode` | ✅ | `drivers/battery_v2/sec_battery_sysfs.c:53,77`; `store_mode` benar memutus charging |
 | Debug/logging dimatikan | ✅ (r4) | `DEBUG_KERNEL` dan `PRINTK_TIME` off di `.config` final. `SCHED_DEBUG`, `SCHEDSTATS`, `TIMER_STATS` tidak ada di Kconfig tree ini, jadi tidak bisa diubah lewat config |
-| IKCONFIG sesuai .config akhir | ✅ (r4) | `build.sh` menyalin `.config` final ke `arch/arm64/configs/stock-defconfig` sebelum kompilasi; `syncconfig` saja tidak cukup karena `kernel/kernel/Makefile:132` menggzip file tetap itu |
+| IKCONFIG sesuai .config akhir | ✅ (r4) | `build.sh` menyalin `.config` final ke `arch/arm64/configs/stock-defconfig` sebelum kompilasi; `syncconfig` saja tidak cukup karena `kernel/kernel/Makefile:132` menggzip file tetap itu. Diverifikasi dari `Image` run `47144997604`: `HZ_250=y`, `MQ_IOSCHED_KYBER=y`, `DEBUG_KERNEL` off |
 
 ### Tersedia tapi eksperimental / belum boot-test
 

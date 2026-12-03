@@ -64,10 +64,12 @@ toolkit/
   build.sh                  compile (resep upstream + overlay optimasi)
   package.sh                bungkus jadi zip AK3 (hardened)
   verify.sh                 cek hasil build sebelum flash
+  lib/audit_zip.py          audit zip hasil CI (config + tabel GPU dari DTB)
   configs/
     optimize-safe.fragment  optimasi risiko rendah (default)
     optimize-extra.fragment optimasi tambahan
     optimize-gaming.fragment profil gaming (schedutil, uclamp, boost, BBR+CAKE)
+    optimize-features.fragment fitur wajib dari pembanding Shadow (selalu dipakai)
     susfs.fragment          flag KSU_SUSFS_* (eksperimental, lihat catatan)
     kona-r8q_defconfig      snapshot config dari kernel Astral (referensi saja)
   susfs/
@@ -130,12 +132,31 @@ pasangan frekuensi/tegangan yang sudah dihitung, bukan dua operasi ditumpuk:
 Bus DDR untuk 840 dan 670 sama-sama level 11, jadi tidak ada corner bus baru.
 Kalau butuh kontrol terpisah, `--gpu-oc` dan `--gpu-uv` masih ada.
 
+## Audit zip hasil CI sebelum di-flash
+
+`verify.sh` memeriksa direktori `out/` (butuh source). Kalau yang di tangan hanya
+zip dari tab Artifacts, pakai ini — tidak perlu clone kernel 2,4 GB:
+
+```bash
+python toolkit/lib/audit_zip.py kernel-r8q-67.zip                 # varian stock
+python toolkit/lib/audit_zip.py kernel-r8q-67.zip --expect-tuned  # varian OC+UV
+```
+
+Yang dibaca bukan file config di repo, tapi **IKCONFIG di dalam `Image`** dan
+**tabel GPU di `dtb` hasil compile**. Jadi yang dilaporkan benar-benar isi binary
+yang akan di-flash. Keluar dengan kode 1 kalau ada satu cek gagal — cocok dipakai
+sebagai gate sebelum rilis.
+
 ./toolkit/verify.sh
 ./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q v1"
 ```
 
 `--opt` menerima `off | safe | extra | gaming`. `gaming` menjalankan `safe` → `extra` →
-`gaming` berturut-turut, jadi isinya superset keduanya.
+`gaming` berturut-turut, jadi isinya superset keduanya. `optimize-features.fragment`
+selalu dipasang **paling akhir** di semua level (termasuk `safe`), karena isinya
+bukan tuning melainkan syarat: `SECCOMP`, `KALLSYMS_ALL`, WBT, `CPU_BOOST`, dan
+`BFQ_GROUP_IOSCHED` — yang terakhir butuh `IOSCHED_BFQ` dari fragment `gaming`
+sudah menyala lebih dulu.
 
 ## Overlay optimasi
 

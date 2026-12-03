@@ -57,11 +57,21 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 #      - rasio lz4 sedikit di bawah lzo-rle, tapi zram di sini berukuran besar
 #        (userspace memakai 2-4 GB), jadi rasio bukan faktor penentu;
 #      - biaya CPU per halaman paling murah = paling sedikit panas.
-#    ZRAM_DEF_COMP adalah `choice`, jadi cukup satu simbol =y; olddefconfig
-#    yang membuang pilihan lain. Backend lzo-rle/zstd tetap TERSEDIA
-#    (ZRAM_BACKEND_LZO/ZSTD=y dari defconfig Samsung) dan masih bisa dipilih
-#    runtime lewat /sys/block/zram0/comp_algorithm.
+#    ZRAM_DEF_COMP adalah `choice` (drivers/block/zram/Kconfig:60). Di dalam
+#    choice, DUA anggota yang sama-sama =y adalah keadaan tidak sah dan
+#    olddefconfig akan memilih anggota yang dideklarasikan lebih dulu — yaitu
+#    LZORLE, bukan LZ4. Jadi semua anggota lain harus ditulis "is not set"
+#    secara eksplisit; cukup CONFIG_ZRAM_DEF_COMP_LZ4=y saja TIDAK cukup.
 CONFIG_ZRAM_DEF_COMP_LZ4=y
+# CONFIG_ZRAM_DEF_COMP_LZORLE is not set
+# CONFIG_ZRAM_DEF_COMP_LZO is not set
+# CONFIG_ZRAM_DEF_COMP_LZ4HC is not set
+# CONFIG_ZRAM_DEF_COMP_ZSTD is not set
+# CONFIG_ZRAM_DEF_COMP_DEFLATE is not set
+# CONFIG_ZRAM_DEF_COMP_842 is not set
+# Backend lzo-rle/zstd tetap TERSEDIA (ZRAM_BACKEND_LZO/ZSTD=y dari defconfig
+# Samsung) dan masih bisa dipilih runtime lewat
+# /sys/block/zram0/comp_algorithm tanpa build ulang.
 # ZRAM_WRITEBACK: TIDAK BISA DINYALAKAN DI TREE INI.
 # Kode writeback di drivers/block/zram/zram_drv.c adalah backport dari 5.x
 # yang memakai API blok yang belum ada di 4.19:

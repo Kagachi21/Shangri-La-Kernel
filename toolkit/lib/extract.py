@@ -65,10 +65,10 @@ def find_ikconfig(img):
 def read_config(path):
     """Ambil teks .config dari file config polos ATAU dari Image kernel.
 
-    Penting untuk tree ini: kernel/Makefile:132 membangun config_data.gz dari
-    `arch/arm64/configs/stock-defconfig`, BUKAN dari .config hasil build.
-    Jadi IKCONFIG yang tertanam di Image selalu basi. Kalau out/.config ada,
-    pakai itu sebagai sumber kebenaran.
+    Catatan tree ini: kernel/kernel/Makefile:132 menggzip
+    `arch/arm64/configs/stock-defconfig`, bukan .config. build.sh r4 menyalin
+    .config final ke file itu sebelum kompilasi, jadi IKCONFIG di Image kini
+    mengikuti build. Tetap utamakan out/.config bila tersedia.
     """
     with open(path, 'rb') as f:
         head = f.read(4000)

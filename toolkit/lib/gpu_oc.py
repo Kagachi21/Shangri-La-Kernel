@@ -26,7 +26,7 @@ KEBIJAKAN (sengaja konservatif):
 Keduanya default MATI. Ini perubahan device-tree, jadi selalu ada risiko
 stabilitas per unit — speed-bin ada karena silikon memang diuji dan dibatasi.
 Tidak ada jalan memverifikasi ini tanpa mencoba di perangkat. Rollback:
-flash ulang boot.img lama (zip ini tidak menyentuh dtbo/vbmeta).
+flash ulang backup boot/dtbo/vbmeta lama (zip ini menimpa ketiganya).
 
 Pemakaian:
   python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --dry-run

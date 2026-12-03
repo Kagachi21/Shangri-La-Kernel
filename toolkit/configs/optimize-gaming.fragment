@@ -103,13 +103,10 @@ CONFIG_NET_SCH_CAKE=y
 # CONFIG_DEBUG_FS is not set
 
 # ---------------------------------------------------------------- Oops handling
-# Config bawaan: PANIC_ON_OOPS nyala + PANIC_TIMEOUT -1.
-# Kombinasi itu berarti: satu oops/WARN di driver mana pun -> panic -> dan
-# karena timeout -1, device TIDAK pernah reboot sendiri. Layar berhenti di logo,
-# tidak bisa disentuh, harus force-reboot. Itu persis gejala "hang".
-#
-# Dengan PANIC_ON_OOPS mati, oops tetap dicatat ke dmesg dan /sys/fs/pstore
-# (PSTORE_RAM=y, PSTORE_CONSOLE=y, SEC_DEBUG=y sudah aktif dari config Samsung),
-# tapi sistem tidak dibekukan. Ini tidak memperbaiki bug yang menyebabkan oops —
-# hanya membuatnya terlihat dan tidak fatal. Panic sungguhan tetap panic.
-# CONFIG_PANIC_ON_OOPS is not set
+# PANIC_ON_OOPS + PANIC_TIMEOUT sekarang ditangani di optimize-safe.fragment,
+# karena keduanya keputusan STABILITAS, bukan tuning — dan harus berlaku untuk
+# varian stock juga. Ringkasnya:
+#   - PANIC_ON_OOPS dimatikan: satu WARN/oops tidak lagi me-reboot ponsel.
+#   - PANIC_TIMEOUT=5: panic sungguhan reboot sendiri, bukan diam selamanya.
+# Config bawaan `kona-perf_defconfig` adalah PANIC_ON_OOPS=y + PANIC_TIMEOUT=-1,
+# kombinasi yang membuat satu oops membekukan device permanen.

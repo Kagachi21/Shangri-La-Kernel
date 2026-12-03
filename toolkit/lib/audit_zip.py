@@ -77,10 +77,18 @@ FORBIDDEN = [
     # Di ponsel hasil dedup-nya kecil, biaya pemindaiannya konstan -> panas
     # saat layar diam.
     'CONFIG_KSM',
+    # PANIC_ON_OOPS=y berarti satu WARN/oops di driver mana pun langsung
+    # me-reboot ponsel. Itu setting debugging, bukan perilaku kernel harian.
+    'CONFIG_PANIC_ON_OOPS',
 ]
 
 # Harus menyala.
-EXPECT_ON = ['CONFIG_HZ_300', 'CONFIG_ZRAM_DEF_COMP_LZ4']
+#   THINLTO/LTO_CLANG  arm64 men-select ARCH_SUPPORTS_THINLTO dan arch/Kconfig
+#                      memberi `default y` pada keduanya — jadi ThinLTO memang
+#                      sudah jadi keadaan default. Dicek di sini supaya tidak
+#                      hilang diam-diam kalau base config berubah.
+EXPECT_ON = ['CONFIG_HZ_300', 'CONFIG_ZRAM_DEF_COMP_LZ4',
+             'CONFIG_LTO_CLANG', 'CONFIG_THINLTO']
 
 # Harus bernilai tertentu (bukan sekadar y/n).
 #   PANIC_TIMEOUT=5  config bawaan -1 -> panic membekukan device selamanya.

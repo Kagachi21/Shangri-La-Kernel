@@ -68,7 +68,7 @@ for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_
          UCLAMP_TASK UCLAMP_TASK_GROUP UCLAMP_BUCKETS_COUNT LRU_GEN LRU_GEN_ENABLED SCHED_CASS \
          ZRAM_DEF_COMP_LZ4 ZRAM_WRITEBACK CRYPTO_LZ4 CRYPTO_ZSTD KSM BLK_DEBUG_FS \
          PANIC_TIMEOUT PANIC_ON_OOPS FTRACE QCOM_RTB DEBUG_FS SECURITY_SELINUX_DEVELOP \
-         OVERLAY_FS CPU_FREQ_GOV_PERFORMANCE SECURITY_SELINUX; do
+         OVERLAY_FS CPU_FREQ_GOV_PERFORMANCE SECURITY_SELINUX LTO_CLANG THINLTO; do
   line="$("$PY" "$HERE/lib/extract.py" check "$CFG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
   # 'if' bukan '&&' — dengan set -e, '[ -n "" ] && ...' akan mematikan skrip
   case "$line" in
@@ -131,6 +131,16 @@ echo
 echo "${CYN}== root solution ==${RST}"
 SCAN="$("$PY" "$HERE/lib/extract.py" scan "$IMG")"
 echo "  $SCAN"
+# HITUNG STRING BUKAN BUKTI. `susfs` muncul di Image walau dukungan SUSFS
+# tidak dikompilasi, karena SukiSU-Nova punya kernel/extension/susfs_extension.c
+# (jembatan UI manager ke `ksud susfs status`) yang mengandung string itu.
+# Yang menentukan adalah CONFIG_KSU_SUSFS di config final.
+SUSFS_CFG="$("$PY" "$HERE/lib/extract.py" check "$CFG" KSU_SUSFS 2>/dev/null | head -1 | sed 's/^ *//')" || true
+case "$SUSFS_CFG" in
+  MISSING*) echo "  ${YEL}-> SUSFS kernel support: TIDAK ADA (CONFIG_KSU_SUSFS tidak diset; angka 'susfs' di atas cuma string)${RST}" ;;
+  "")       echo "  ${YEL}-> SUSFS kernel support: tidak bisa dibaca dari config${RST}" ;;
+  *)        echo "  ${GRN}-> SUSFS kernel support: $SUSFS_CFG${RST}" ;;
+esac
 if echo "$SCAN" | grep -q 'KernelSU: 0  susfs: 0'; then
   echo "  ${GRN}-> bersih, tanpa KernelSU/SUSFS${RST}"
   if [ "${EXPECT_SUSFS:-0}" = 1 ]; then
@@ -138,7 +148,7 @@ if echo "$SCAN" | grep -q 'KernelSU: 0  susfs: 0'; then
     FAIL=1
   fi
 else
-  echo "  ${YEL}-> kernel ini TER-ROOT (KernelSU/SUSFS tertanam)${RST}"
+  echo "  ${YEL}-> kernel ini TER-ROOT (KernelSU tertanam)${RST}"
 fi
 if [ "${EXPECT_SUSFS:-0}" = 1 ] && ! echo "$SCAN" | grep -q 'susfs: 0'; then
   echo "  ${GRN}-> SUSFS terdeteksi${RST}"

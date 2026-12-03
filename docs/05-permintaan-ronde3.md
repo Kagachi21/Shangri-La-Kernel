@@ -38,9 +38,9 @@ Tiga hal yang paling memengaruhi jawaban "sudah semua belum":
    stock, dan 305–441 MHz **sudah** di level terendah yang bisa dipilih.
    Yang benar-benar bisa diperbaiki cuma satu: 441.6 MHz dari 80 → 64.
 
-2. **`SCHED_WALT`, `CPU_IDLE_GOV_TEO`, `LTO_CLANG_THIN`, `DEFAULT_IOSCHED`
-   tidak ada di tree ini.** Bukan "belum dinyalakan" — Kconfig-nya tidak ada.
-   Rincian di bagian C.
+2. **`SCHED_WALT`, `CPU_IDLE_GOV_TEO`, `DEFAULT_IOSCHED` tidak ada di tree ini.**
+   Bukan "belum dinyalakan" — Kconfig-nya tidak ada. Rincian di bagian C.
+   (LTO justru **sudah aktif**: lihat C.1.)
 
 3. **SUSFS tidak bisa dinyalakan dengan KernelSU yang dipakai manager kamu.**
    Bukan soal satu baris config. Rincian di bagian D.
@@ -115,7 +115,7 @@ tulis UFS+F2FS), `HZ_250` dibuang (Samsung memilih `HZ_300`).
 | I/O scheduler `mq-deadline` | 🟡 | `MQ_IOSCHED_DEADLINE` ada di Kconfig, tapi `block/mq-deadline.c` **gagal compile** di tree 4.19 ini (run `47138407201`). Bfq + kyber yang tersedia |
 | GPU 683 MHz | 🟡 | Ada sebagai `--gpu-683` (eksperimen). Tidak ada entri 683 MHz di source mana pun di tree ini, jadi tidak ada bukti PLL GPU bisa menghasilkan frekuensi itu |
 | CFI clang | 🟡 | `--cfi` tersedia (CFI_CLANG + permissive). Belum boot-test |
-| Clang terbaru | 🟡 | Neutron clang `06092026` (rilis terbaru yang dipin). LTO tidak bisa (lihat C.3) |
+| Clang terbaru + ThinLTO | ✅ | Neutron clang `06092026`. **ThinLTO sudah aktif sejak default**: `arch/arm64/Kconfig:61-62` men-select `ARCH_SUPPORTS_LTO_CLANG` + `ARCH_SUPPORTS_THINLTO`, dan `arch/Kconfig:520` (`LTO_CLANG`) serta `:514` (`THINLTO`) sama-sama `default y`. Log build: `CONFIG_LTO_CLANG = y` |
 | Touchboost / latency sentuh | 🟡 | Boost CPU saat input sudah jalan (`CPU_EVENT_BOOST`). Polling rate & debounce tidak diubah — lihat B.3 |
 
 ### C.3 Tidak bisa, dengan bukti
@@ -124,7 +124,7 @@ tulis UFS+F2FS), `HZ_250` dibuang (Samsung memilih `HZ_300`).
 |---|---|
 | `CONFIG_SCHED_WALT=y` | **Tidak ada di tree ini.** Tidak ada `kernel/sched/walt.c` / `walt.h`, dan `CONFIG_SCHED_WALT` tidak ada di Kconfig mana pun. WALT itu port sumber ribuan baris + kalibrasi `sched_upmigrate`/`sched_downmigrate` per-SoC, bukan satu baris config |
 | `CONFIG_CPU_IDLE_GOV_TEO=y` | **Tidak ada.** `drivers/cpuidle/Kconfig` hanya punya `CPU_IDLE_GOV_MENU` (dan `LADDER`/`HALT`). TEO baru masuk mainline 5.9 |
-| `CONFIG_LTO_CLANG_THIN=y` | **Tidak ada Kconfig LTO sama sekali** di tree ini — bukan `LTO_NONE`, bukan `LTO_CLANG`. Build memakai `ld.lld` tanpa LTO |
+| ~~`CONFIG_LTO_CLANG_THIN=y`~~ | **Sudah terpenuhi** — nama simbolnya beda. Di 4.19 namanya `THINLTO` (bukan `LTO_CLANG_THIN`, yang baru ada di 5.12). `THINLTO` `default y` dan arm64 men-select `ARCH_SUPPORTS_THINLTO`, jadi varian ini **sudah** dibangun dengan ThinLTO |
 | `CONFIG_DEFAULT_IOSCHED="mq-deadline"` | **Simbolnya tidak ada.** Default scheduler diatur lewat `block/Kconfig.iosched` per-driver (`IOSCHED_BFQ`/`MQ_IOSCHED_KYBER`), tidak ada string `DEFAULT_IOSCHED` |
 | `CONFIG_HZ_250=y` | Sengaja **tidak**. `vendor/kona-perf_defconfig` memilih `HZ_300`; HZ memengaruhi granularitas scheduler dan semua timeout berbasis jiffies di driver Samsung. Menimpanya = regresi timing audio/display tanpa keuntungan yang bisa ditunjukkan |
 | Audio / sinyal / Bluetooth / WiFi / kamera "sangat baik" | ➖ **Bukan knob kernel.** Kualitas audio = ACDB/mixer + HAL; sinyal = firmware modem + RIL; Bluetooth = stack Fluoride + firmware; WiFi = qcacld + firmware; kamera = CAMSS/ISP + HAL. Kernel hanya menyediakan driver. Tidak ada satu config pun yang menaikkan kualitasnya, dan mengubah default mixer justru berisiko mematikan suara |

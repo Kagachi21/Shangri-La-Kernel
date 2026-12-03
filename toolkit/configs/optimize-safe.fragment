@@ -117,10 +117,19 @@ CONFIG_SECURITY_SELINUX_DEVELOP=y
 CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
 
 # 10. Jaring pengaman panic.
-#     Config bawaan: PANIC_TIMEOUT=-1. Artinya SETIAP panic membekukan device
+#     Config bawaan: PANIC_TIMEOUT -1. Artinya SETIAP panic membekukan device
 #     selamanya — layar diam, tidak bisa disentuh, harus force-reboot. Itu
 #     persis gejala "hang" yang paling sering dilaporkan.
 #     Dengan 5 detik, panic tetap tercatat (pstore/ramoops) tapi device
-#     reboot sendiri dan kembali normal. Oops/WARN tidak lagi memicu panic
-#     sama sekali karena PANIC_ON_OOPS dimatikan di optimize-gaming.
+#     reboot sendiri dan kembali normal.
 CONFIG_PANIC_TIMEOUT=5
+#     PANIC_ON_OOPS dimatikan di SEMUA varian, bukan hanya tuned.
+#     `kona-perf_defconfig` menyalakannya, dan itu setting *debugging*: satu
+#     oops/WARN di driver mana pun langsung jadi panic. Di kernel harian itu
+#     liabilities — satu WARN dari driver kamera/wifi cukup untuk me-reboot
+#     ponsel di tengah pemakaian.
+#     Dengan dimatikan: oops tetap dicatat ke dmesg + /sys/fs/pstore
+#     (PSTORE_RAM=y, PSTORE_CONSOLE=y, SEC_DEBUG=y sudah aktif dari config
+#     Samsung), sistem tetap jalan. Panic sungguhan tetap panic, dan sekarang
+#     reboot sendiri setelah 5 detik alih-alih diam selamanya.
+# CONFIG_PANIC_ON_OOPS is not set

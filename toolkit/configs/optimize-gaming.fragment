@@ -9,6 +9,10 @@
 #   CONFIG_SCHED_MC=y, CONFIG_PSI=y
 #   CONFIG_CPU_EVENT_BOOST (default y -> input/frame-ready boost jalan)
 #
+# SukiSU-Nova (KSU) butuh KPROBES + EXT4_FS. EXT4 sudah y di defconfig;
+# KPROBES sampai sekarang masih not set, jadi nyalakan eksplisit.
+CONFIG_KPROBES=y
+
 # CPU / scheduler
 CONFIG_UCLAMP_TASK=y
 CONFIG_UCLAMP_TASK_GROUP=y
@@ -41,7 +45,11 @@ CONFIG_NET_SCH_FQ_CODEL=y
 CONFIG_NET_SCH_CAKE=y
 #
 # Buang overhead debug (produksi)
+# CONFIG_DEBUG_KERNEL is not set
+# CONFIG_PRINTK_TIME is not set
+# CONFIG_SCHED_DEBUG is not set
 # CONFIG_SCHEDSTATS is not set
+# CONFIG_TIMER_STATS is not set
 # CONFIG_DEBUG_INFO is not set
 # CONFIG_KFENCE is not set
 # CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set

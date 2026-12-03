@@ -64,12 +64,22 @@ DO_CFI=0
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""
-# Versi KernelSU = yang benar-benar dipin notKernel staging (gitlink SHA
-# 7d46da2a = tag v3.3.0-25). Jangan naikkan sendiri: manager APK yang cocok
-# adalah KernelSU_v3.3.0-25_32626-release.apk dari repo sKernelSU yang sama.
-KSU_REF="${KSU_REF:-v3.3.0-25}"
+# Sumber KernelSU. User memakai manager SukiSU-Nova, jadi default-nya
+# SukiSU-Nova v3.0.0 (sudah membawa ekstensi SUSFS). Fallback ke submodule
+# pin notKernel (sKernelSU v3.3.0-25) lewat KSU_SOURCE=skernel.
+KSU_SOURCE="${KSU_SOURCE:-sukisu-nova}"
+case "$KSU_SOURCE" in
+  sukisu-nova)
+    KSU_URL="https://github.com/SukiSU-Nova/SukiSU-Nova"
+    KSU_SHA="${KSU_SHA:-c60f21b9e00e35e898f8d21e0612465b76b9beec}"
+    KSU_REF="${KSU_REF:-v3.0.0}" ;;
+  skernel)
+    KSU_URL="https://github.com/doubledashdot/sKernelSU"
+    KSU_SHA="${KSU_SHA:-7d46da2ae166570c14b5336a5f5fe3336aa99f07}"
+    KSU_REF="${KSU_REF:-v3.3.0-25}" ;;
+  *) printf '[!] KSU_SOURCE=%s tidak dikenal (sukisu-nova | skernel)\n' "$KSU_SOURCE" >&2; exit 1 ;;
+esac
 # Submodule lain persis seperti gitlink notKernel staging.
-KSU_SHA="${KSU_SHA:-7d46da2ae166570c14b5336a5f5fe3336aa99f07}"
 NOMOUNT_SHA="${NOMOUNT_SHA:-9122a0bf5705e50d9a0ba12ef662413028f3a877}"
 BASEBAND_SHA="${BASEBAND_SHA:-a54e0dc6cf0aff4dd87fec49644a02d2eb612905}"
 
@@ -167,9 +177,7 @@ init_submodule() {
 }
 
 if [ "$DO_KSU" = 1 ]; then
-  init_submodule "$KSU_DIR" \
-    https://github.com/doubledashdot/sKernelSU \
-    "$KSU_SHA" "KernelSU ($KSU_REF)"
+  init_submodule "$KSU_DIR" "$KSU_URL" "$KSU_SHA" "KernelSU/$KSU_SOURCE ($KSU_REF)"
 fi
 init_submodule "$KERNEL_DIR/NoMount" \
   https://github.com/maxsteeel/nomount \
@@ -417,6 +425,11 @@ check_effective() {
   return 0
 }
 check_effective
+
+# IKCONFIG di Image dihasilkan saat syncconfig. Tanpa ini, config_data.h masih
+# berisi config SEBELUM fragment digabung — Image terlihat "BBR/UCLAMP mati"
+# padahal .config akhir sudah benar. Paksa sinkronisasi sebelum kompilasi.
+make "${MAKE_ARGS[@]}" syncconfig >/dev/null
 
 # -------------------------------------------------------------------- build
 # Catatan urutan (diverifikasi dari log CI, bukan asumsi):

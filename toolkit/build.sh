@@ -492,6 +492,14 @@ if [ "${KSU_PROBE:-0}" = 1 ]; then
   [ -d "$KERNEL_DIR/drivers/kernelsu" ] || die "drivers/kernelsu tidak ada — probe butuh tree utuh"
   say "KSU_PROBE=1 — kompilasi drivers/kernelsu saja (Image tidak dibangun)"
   LOG="$OUT_DIR/ksu-probe.log"
+  : > "$LOG"
+  # selinux/*.c KSU memakai header internal SELinux, dan flask.h adalah berkas
+  # HASIL BUILD (scripts/selinux/genheaders). Tanpa langkah ini probe gagal
+  # dengan "flask.h file not found" yang tidak pernah muncul di build penuh,
+  # karena di build penuh security/selinux dibangun sebelum drivers/.
+  say "prasyarat probe: security/selinux (flask.h, av_permissions.h)"
+  make "${MAKE_ARGS[@]}" -j"$JOBS" security/selinux/ >>"$LOG" 2>&1 \
+    || warn "security/selinux gagal disiapkan — error flask.h bisa muncul"
   set +e
   make "${MAKE_ARGS[@]}" -j"$JOBS" drivers/kernelsu/ 2>&1 | tee "$LOG"
   RC=${PIPESTATUS[0]}

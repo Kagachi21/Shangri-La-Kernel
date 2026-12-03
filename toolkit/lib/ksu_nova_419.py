@@ -249,6 +249,18 @@ def patch_twa_resume(ksu):
         )
 
 
+def patch_su_mount_ns(ksu):
+    p = os.path.join(ksu, "infra", "su_mount_ns.c")
+    sub_once(
+        p,
+        "#include <uapi/linux/mount.h>\n",
+        "/* 4.19: include/uapi/linux/mount.h belum ada (baru muncul di 5.2).\n"
+        " * Flag MS_* masih di uapi/linux/fs.h, yang sudah ditarik <linux/fs.h>\n"
+        " * di atas — MS_PRIVATE dan MS_REC ada di sana. */\n",
+        "uapi/linux/mount.h",
+    )
+
+
 def main(argv):
     if len(argv) != 3:
         print("pakai: ksu_nova_419.py <dir KernelSU/kernel> <dir kernel>", file=sys.stderr)
@@ -272,13 +284,14 @@ def main(argv):
         patch_app_profile(ksu)
         patch_syscall_hook_manager(ksu)
         patch_twa_resume(ksu)
+        patch_su_mount_ns(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1
 
     with open(marker, "w", encoding="utf-8", newline="\n") as f:
         f.write("SukiSU-Nova backport untuk kernel 4.19 (lihat ksu_nova_419.py)\n")
-    print("  backport 4.19: 6 berkas ditambal")
+    print("  backport 4.19: 7 berkas ditambal")
     return 0
 
 

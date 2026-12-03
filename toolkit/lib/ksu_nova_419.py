@@ -334,6 +334,46 @@ def patch_file_wrapper(ksu):
     )
 
 
+def patch_pkg_observer(ksu):
+    """5.9 memecah fsnotify_ops->handle_event menjadi handle_inode_event.
+    4.19 hanya punya handle_event, dan nama berkas datang sebagai string
+    NUL-terminated, bukan struct qstr."""
+    p = os.path.join(ksu, "manager", "pkg_observer.c")
+    sub_once(
+        p,
+        "static const struct fsnotify_ops ksu_ops = {\n"
+        "    .handle_inode_event = ksu_handle_inode_event,\n"
+        "};\n",
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)\n"
+        "static const struct fsnotify_ops ksu_ops = {\n"
+        "    .handle_inode_event = ksu_handle_inode_event,\n"
+        "};\n"
+        "#else\n"
+        "/* 4.19: fsnotify_ops hanya punya ->handle_event, dan nama berkas\n"
+        " * datang sebagai string NUL-terminated, bukan struct qstr. */\n"
+        "static int ksu_handle_event_compat(struct fsnotify_group *group, struct inode *inode, u32 mask,\n"
+        "                                   const void *data, int data_type, const unsigned char *file_name,\n"
+        "                                   u32 cookie, struct fsnotify_iter_info *iter_info)\n"
+        "{\n"
+        "    if (!file_name)\n"
+        "        return 0;\n"
+        "    if (mask & FS_ISDIR)\n"
+        "        return 0;\n"
+        "    if (!strcmp((const char *)file_name, \"packages.list\")) {\n"
+        "        pr_info(\"packages.list detected: %d\\n\", mask);\n"
+        "        ksu_defer_track_throne();\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n"
+        "\n"
+        "static const struct fsnotify_ops ksu_ops = {\n"
+        "    .handle_event = ksu_handle_event_compat,\n"
+        "};\n"
+        "#endif\n",
+        "fsnotify_ops handle_event",
+    )
+
+
 def main(argv):
     if len(argv) != 3:
         print("pakai: ksu_nova_419.py <dir KernelSU/kernel> <dir kernel>", file=sys.stderr)
@@ -359,13 +399,14 @@ def main(argv):
         patch_twa_resume(ksu)
         patch_su_mount_ns(ksu)
         patch_file_wrapper(ksu)
+        patch_pkg_observer(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1
 
     with open(marker, "w", encoding="utf-8", newline="\n") as f:
         f.write("SukiSU-Nova backport untuk kernel 4.19 (lihat ksu_nova_419.py)\n")
-    print("  backport 4.19: 8 berkas ditambal")
+    print("  backport 4.19: 9 berkas ditambal")
     return 0
 
 

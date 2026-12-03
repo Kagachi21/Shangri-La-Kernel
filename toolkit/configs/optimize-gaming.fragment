@@ -28,13 +28,18 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 # run 46933208180 -> "fatal error: 'linux/sched/core_ctl.h' file not found".
 # Kconfig-nya sendiri default n, artinya Samsung juga mematikannya.
 #
+# Timer: kona-perf_defconfig memakai HZ_300; 250 lebih murah untuk timer tick.
+CONFIG_HZ_250=y
+# CONFIG_HZ_300 is not set
+
 # Memori / I/O
 CONFIG_PSI=y
 CONFIG_IOSCHED_BFQ=y
-# defconfig aslinya memakai cfq. Kyber sudah y dan lebih rendah latensinya.
-# JANGAN nyalakan MQ_IOSCHED_DEADLINE: block/mq-deadline.c di tree 4.19 ini
-# gagal compile ("too few arguments to function call", run 47138407201).
-CONFIG_DEFAULT_IOSCHED="kyber"
+# Kyber ADA di block/Kconfig.iosched dan aman dikompilasi. Default scheduler
+# tetap SSG karena tree ini tidak punya simbol CONFIG_DEFAULT_IOSCHED sama
+# sekali; kyber bisa dipilih lewat sysfs/cmdline. JANGAN mq-deadline:
+# block/mq-deadline.c di tree 4.19 ini gagal compile (run 47138407201).
+CONFIG_MQ_IOSCHED_KYBER=y
 # zstd: rasio kompresi ~30% lebih baik dari lzo-rle -> lebih banyak app yang
 # selamat di background saat pindah game. Kompresi lebih lambat, tapi
 # dekompresi setara. Kalau lebih suka latensi tulis minimum, pakai LZ4.

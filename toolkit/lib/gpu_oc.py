@@ -44,6 +44,21 @@ DEFAULT_OC_TARGETS = {
     4: 840000000,
 }
 
+# Eksperimen: 683 MHz pada corner NOM-ish (262). TIDAK ada entri 683 MHz di
+# source mana pun di tree ini, jadi tidak ada bukti PLL GPU bisa menghasilkan
+# frekuensi ini. Hanya untuk build-test; risiko stabilitas ditanggung pemakai.
+DEFAULT_683_TARGETS = {
+    1: 683000000,
+    2: 683000000,
+    4: 683000000,
+}
+OPP_683 = """		opp-683000000 {
+			opp-hz = /bits/ 64 <683000000>;
+			opp-microvolt = <262>;
+		};
+
+"""
+
 # OPP (Hz) -> corner tegangan tujuan
 DEFAULT_UV_TARGETS = {
     840000000: 262,
@@ -92,6 +107,16 @@ def tune_freq(text, targets):
     return "".join(lines), changes
 
 
+def add_opp(text, needle="\t\topp-670000000 {"):
+    """Sisipkan OPP 683 MHz tepat sebelum OPP 670 MHz (urut menurun)."""
+    if "opp-683000000 {" in text:
+        return text, [("opp", 683000000, 0, 0, "sudah ada")]
+    idx = text.find(needle)
+    if idx < 0:
+        raise SystemExit("gpu_683: OPP 670 MHz tidak ditemukan")
+    return text[:idx] + OPP_683 + text[idx:], [("opp", 683000000, 0, 0, "ditambah")]
+
+
 def tune_voltage(text, targets):
     lines = text.splitlines(keepends=True)
     changes = []
@@ -127,10 +152,14 @@ def main(argv):
         print(__doc__)
         return 1
     path = argv[1]
-    do_oc = "--oc" in argv or "--dry-run" in argv
+    do_oc = "--oc" in argv or ("--dry-run" in argv and "--gpu-683" not in argv)
+    do_683 = "--gpu-683" in argv
     do_uv = "--uv" in argv
-    if not (do_oc or do_uv):
-        print("gpu_oc: beri --oc dan/atau --uv")
+    if do_oc and do_683:
+        print("gpu_oc: --oc dan --gpu-683 tidak bisa bersamaan")
+        return 1
+    if not (do_oc or do_683 or do_uv):
+        print("gpu_oc: beri --oc / --gpu-683 / --uv")
         return 1
     dry = "--dry-run" in argv
 
@@ -142,6 +171,11 @@ def main(argv):
     if do_oc:
         new, c = tune_freq(new, DEFAULT_OC_TARGETS)
         changes += c
+    if do_683:
+        new, c = tune_freq(new, DEFAULT_683_TARGETS)
+        changes += c
+        new, c = add_opp(new)
+        changes += c
     if do_uv:
         new, c = tune_voltage(new, DEFAULT_UV_TARGETS)
         changes += c
@@ -150,11 +184,13 @@ def main(argv):
         if kind == "freq":
             print("  bin %d: GPU %d -> %d MHz (%s)" %
                   (key, old // 1000000, nw // 1000000, note))
+        elif kind == "opp":
+            print("  OPP %d MHz: %s" % (key // 1000000, note))
         else:
             print("  OPP %d MHz: corner %d -> %d (%s)" %
                   (key // 1000000, old, nw, note))
 
-    real = [c for c in changes if c[4] == "diubah"]
+    real = [c for c in changes if c[4] in ("diubah", "ditambah")]
     if not real:
         print("gpu_tune: tidak ada perubahan")
         return 0

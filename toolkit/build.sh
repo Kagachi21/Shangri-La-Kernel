@@ -59,6 +59,7 @@ DO_SWAPPINESS=1
 # tiap unit silikon hanya bisa dibuktikan di perangkat, bukan di runner.
 DO_GPU_OC=0
 DO_GPU_UV=0
+DO_GPU_683=0
 # CFI dicoba sebagai fragment opt-in; GNU23 tidak — 4.19 tidak C23-clean.
 DO_CFI=0
 DO_SEC=1
@@ -101,6 +102,7 @@ while [ $# -gt 0 ]; do
     --susfs)        DO_SUSFS=1; shift ;;
     --no-swappiness) DO_SWAPPINESS=0; shift ;;
     --gpu-oc)       DO_GPU_OC=1; shift ;;
+    --gpu-683)      DO_GPU_683=1; shift ;;
     --gpu-uv)       DO_GPU_UV=1; shift ;;
     --cfi)          DO_CFI=1; shift ;;
     --no-sec)       DO_SEC=0; shift ;;
@@ -188,6 +190,38 @@ init_submodule "$KERNEL_DIR/Baseband-guard" \
 
 [ ! "$DO_KSU" = 1 ] || [ -f "$KSU_DIR/kernel/Makefile" ] || die "KernelSU tidak lengkap"
 
+# SukiSU-Nova ditulis untuk GKI >= 5.x. Di 4.19 makro MODULE_IMPORT_NS belum
+# ada, jadi baris itu terbaca sebagai deklarasi fungsi implicit-int dan
+# menggagalkan compile. Batasi ke kernel >= 5.3, di 4.19 cukup dilewati.
+if [ "$DO_KSU" = 1 ] && [ "$KSU_SOURCE" = "sukisu-nova" ]; then
+  "$PY" - "$KSU_DIR/kernel/core/init.c" <<'PYEOF' || die "patch MODULE_IMPORT_NS gagal"
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+pat = re.compile(
+    r'#if LINUX_VERSION_CODE >= KERNEL_VERSION\(6, 13, 0\)\s*\n'
+    r'MODULE_IMPORT_NS\("VFS_internal[^"]*"\);\s*\n'
+    r'#else\s*\n'
+    r'MODULE_IMPORT_NS\(VFS_internal[^;]*\);\s*\n'
+    r'#endif')
+new = ('#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)\n'
+       'MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");\n'
+       '#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)\n'
+       'MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);\n'
+       '#endif')
+s2, n = pat.subn(new, s)
+if n == 0 and 'MODULE_IMPORT_NS(VFS_internal' in s:
+    line = 'MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);'
+    guarded = ('#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)\n'
+               + line + '\n#endif')
+    open(p, 'w', encoding='utf-8', newline='\n').write(s.replace(line, guarded))
+    print('  MODULE_IMPORT_NS: fallback patch')
+else:
+    open(p, 'w', encoding='utf-8', newline='\n').write(s2)
+    print('  MODULE_IMPORT_NS: %d blok dibatasi ke >= 5.3' % n)
+PYEOF
+fi
+
 # sKernelSU v3.3.1+ punya bug Makefile: `$(info ...) found!` menyisakan teks
 # " found!" di awal baris saat fs/susfs.c ada -> "missing separator".
 KSU_MK="$KSU_DIR/kernel/Makefile"
@@ -231,14 +265,16 @@ apply_patches
 # Tuning GPU lewat device-tree (tidak lewat Kconfig). File yang sama dipakai
 # kona v2 dan v2.1 — dua varian SoC yang dipakai S20 FE Snapdragon. v1 memakai
 # tabel 480 MHz yang tidak punya OPP di atasnya, jadi sengaja tidak diubah.
-if [ "$DO_GPU_OC" = 1 ] || [ "$DO_GPU_UV" = 1 ]; then
+if [ "$DO_GPU_OC" = 1 ] || [ "$DO_GPU_UV" = 1 ] || [ "$DO_GPU_683" = 1 ]; then
   GPU_DTSI="$KERNEL_DIR/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi"
   [ -f "$GPU_DTSI" ] || die "GPU dtsi tidak ada: $GPU_DTSI"
   GPU_FLAGS=()
   [ "$DO_GPU_OC" = 1 ] && GPU_FLAGS+=(--oc)
+  [ "$DO_GPU_683" = 1 ] && GPU_FLAGS+=(--gpu-683)
   [ "$DO_GPU_UV" = 1 ] && GPU_FLAGS+=(--uv)
   say "tuning GPU device-tree (${GPU_FLAGS[*]})"
   warn "OC/UV belum di-boot-test — flash boot.img lama untuk rollback"
+  [ "$DO_GPU_683" = 1 ] && warn "683 MHz TIDAK ada di source/tree mana pun: build-test saja, tidak ada bukti PLL mendukungnya"
   "$PY" "$HERE/lib/gpu_oc.py" "$GPU_DTSI" "${GPU_FLAGS[@]}" \
     || die "tuning GPU gagal"
   ok "GPU dtsi diperbarui"

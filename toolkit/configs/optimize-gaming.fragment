@@ -31,9 +31,10 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 # Memori / I/O
 CONFIG_PSI=y
 CONFIG_IOSCHED_BFQ=y
-# defconfig aslinya memakai cfq. mq-deadline latensinya lebih rendah untuk UFS.
-CONFIG_MQ_IOSCHED_DEADLINE=y
-CONFIG_DEFAULT_IOSCHED="mq-deadline"
+# defconfig aslinya memakai cfq. Kyber sudah y dan lebih rendah latensinya.
+# JANGAN nyalakan MQ_IOSCHED_DEADLINE: block/mq-deadline.c di tree 4.19 ini
+# gagal compile ("too few arguments to function call", run 47138407201).
+CONFIG_DEFAULT_IOSCHED="kyber"
 # zstd: rasio kompresi ~30% lebih baik dari lzo-rle -> lebih banyak app yang
 # selamat di background saat pindah game. Kompresi lebih lambat, tapi
 # dekompresi setara. Kalau lebih suka latensi tulis minimum, pakai LZ4.

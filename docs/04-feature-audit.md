@@ -90,7 +90,7 @@ palsu dan berisiko. Karena itu tidak kami ship.
 | `CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y` | ✅ | Aktif |
 | Uclamp task/group | ✅ | verify CI: `CONFIG_UCLAMP_TASK=y`, `UCLAMP_TASK_GROUP=y`, buckets 20 |
 | HZ 250 | ✅ | `CONFIG_HZ_250=y` |
-| mq-deadline / kyber / BFQ | ✅ | Kyber & BFQ sudah y; default diubah ke `mq-deadline` |
+| mq-deadline / kyber / BFQ | ✅ | Kyber & BFQ sudah y; default diubah ke `kyber`. `mq-deadline` gagal compile di 4.19 ini |
 | BBR + fq/fq_codel/CAKE | ✅ | verify CI: `DEFAULT_TCP_CONG="bbr"`, `NET_SCH_CAKE=y` |
 | ZRAM zstd/lz4 | ✅ | verify CI: `CONFIG_ZRAM_DEF_COMP_ZSTD=y`; `CRYPTO_LZ4` + `CRYPTO_ZSTD` keduanya y |
 | Node `batt_slate_mode` / `store_mode` | ✅ | `drivers/battery_v2/sec_battery_sysfs.c:53,77`; `store_mode` benar memutus charging |

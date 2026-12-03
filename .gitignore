@@ -37,3 +37,6 @@ TAGS
 GTAGS
 GRTAGS
 GPATH
+
+# artefak CI lokal untuk audit (zip, log, config hasil ekstrak)
+.artifacts/

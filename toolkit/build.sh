@@ -109,6 +109,9 @@ while [ $# -gt 0 ]; do
     --gpu-oc)       DO_GPU_OC=1; shift ;;
     --gpu-683)      DO_GPU_683=1; shift ;;
     --gpu-uv)       DO_GPU_UV=1; shift ;;
+    # Satu tombol: OC + UV sekaligus dengan pasangan freq/corner yang sudah
+    # dihitung (lihat docstring gpu_oc.py). Ini pengganti --gpu-oc/--gpu-uv.
+    --gpu-tuned|--gpu-ocuv) DO_GPU_OC=1; DO_GPU_UV=1; shift ;;
     --cfi)          DO_CFI=1; shift ;;
     --no-sec)       DO_SEC=0; shift ;;
     --clean)        DO_CLEAN=1; shift ;;
@@ -282,9 +285,15 @@ if [ "$DO_GPU_OC" = 1 ] || [ "$DO_GPU_UV" = 1 ] || [ "$DO_GPU_683" = 1 ]; then
   GPU_DTSI="$KERNEL_DIR/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi"
   [ -f "$GPU_DTSI" ] || die "GPU dtsi tidak ada: $GPU_DTSI"
   GPU_FLAGS=()
-  [ "$DO_GPU_OC" = 1 ] && GPU_FLAGS+=(--oc)
-  [ "$DO_GPU_683" = 1 ] && GPU_FLAGS+=(--gpu-683)
-  [ "$DO_GPU_UV" = 1 ] && GPU_FLAGS+=(--uv)
+  # OC + UV bersama = mode "tuned": freq naik satu tingkat, tegangan mengikuti
+  # corner frekuensi lama. Satu jalur, satu set angka, tidak perlu dua build.
+  if [ "$DO_GPU_OC" = 1 ] && [ "$DO_GPU_UV" = 1 ] && [ "$DO_GPU_683" = 0 ]; then
+    GPU_FLAGS+=(--tuned)
+  else
+    [ "$DO_GPU_OC" = 1 ] && GPU_FLAGS+=(--oc)
+    [ "$DO_GPU_683" = 1 ] && GPU_FLAGS+=(--gpu-683)
+    [ "$DO_GPU_UV" = 1 ] && GPU_FLAGS+=(--uv)
+  fi
   say "tuning GPU device-tree (${GPU_FLAGS[*]})"
   warn "OC/UV belum di-boot-test — flash boot.img lama untuk rollback"
   [ "$DO_GPU_683" = 1 ] && warn "683 MHz TIDAK ada di source/tree mana pun: build-test saja, tidak ada bukti PLL mendukungnya"
@@ -415,8 +424,8 @@ apply_opt() {
 
 case "$OPT" in
   safe)   apply_opt safe ;;
-  extra)  apply_opt safe; apply_opt extra ;;
-  gaming) apply_opt safe; apply_opt extra; apply_opt gaming ;;
+  extra)  apply_opt safe; apply_opt extra; apply_opt features ;;
+  gaming) apply_opt safe; apply_opt extra; apply_opt features; apply_opt gaming ;;
   off)    say "optimasi: mati (config apa adanya dari repo)" ;;
 esac
 

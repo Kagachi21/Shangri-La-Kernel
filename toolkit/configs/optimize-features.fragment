@@ -1,0 +1,36 @@
+# Fitur kernel yang diambil dari pembanding "Shadow v3" (4.19.325-Shadow-9d3633a1).
+#
+# Aturan yang saya pakai: hanya simbol yang (a) benar-benar ada di Kconfig tree
+# ini, dan (b) aman dinyalakan tanpa boot-test. Yang TIDAK bisa diambil:
+# CONFIG_SCHED_WALT — tree ini tidak punya kernel/sched/walt.c sama sekali
+# (hanya cass.c + cass_rt.h), jadi WALT butuh port sumber ribuan baris,
+# bukan satu baris config. Jangan ditambahkan di sini.
+
+# 1) SECCOMP — ini bukan sekadar fitur, ini celah keamanan.
+#    kona-perf_defconfig TIDAK menyalakannya, jadi struct seccomp kosong dan
+#    seluruh kode seccomp KernelSU jadi inert. Stock Samsung (stock-defconfig
+#    baris 442) dan Shadow sama-sama CONFIG_SECCOMP=y.
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+
+# 2) KALLSYMS_ALL — KernelSU, NoMount, dan Baseband-guard mencari simbol
+#    internal lewat kallsyms. Tanpa ALL sebagian simbol tidak terdaftar dan
+#    hook jatuh ke jalur "symbol tidak ketemu".
+CONFIG_KALLSYMS_ALL=y
+
+# 3) Autogroup — proses foreground dapat jatah CPU lebih besar saat bersaing.
+CONFIG_SCHED_AUTOGROUP=y
+
+# 4) CPU_BOOST — input boost Qualcomm: freq naik sesaat saat ada interaksi.
+CONFIG_CPU_BOOST=y
+
+# 5) BFQ per-cgroup — I/O adil antar grup, bukan hanya antar proses.
+CONFIG_BFQ_GROUP_IOSCHED=y
+
+# 6) Writeback throttling — cegah dirty page membanjiri storage saat tulis besar.
+CONFIG_BLK_WBT=y
+CONFIG_BLK_WBT_MQ=y
+
+# 7) CPU isolation — hanya dibutuhkan kalau mau isolcpus untuk pinning.
+#    Tidak berefek apa pun kalau tidak dipakai.
+CONFIG_CPU_ISOLATION=y

@@ -22,15 +22,25 @@ KEBIJAKAN (sengaja konservatif):
          bin 1/2/4: 670 -> 840, bin 3: 525 -> 670. Tegangan tidak disentuh.
   --uv : 840 MHz 278 -> 262 (corner 670 MHz), 670 MHz 262 -> 230
          (corner 587 MHz). Dua OPP teratas saja; yang lain tidak diubah.
+  --tuned : OC + UV sekaligus, dan ini yang dianjurkan. Hasilnya bukan
+         sekadar dua operasi ditumpuk: frekuensi naik SATU tingkat sementara
+         tegangan mengikuti corner frekuensi LAMA, jadi:
+             bin 1/2/4 : 670@262  ->  840@262   (+170 MHz, tegangan sama)
+             bin 3     : 525@192  ->  670@230   (+145 MHz, +1 corner)
+         Bin 0 tetap 840@278 (sudah puncak tabel, tidak di-UV — justru OPP
+         dengan beban paling tinggi, jadi dibiarkan di corner aslinya).
+         Bus DDR untuk 840 dan 670 sama-sama level 11, jadi tidak ada corner
+         bus baru yang perlu ditambah.
 
-Keduanya default MATI. Ini perubahan device-tree, jadi selalu ada risiko
+Semua default MATI. Ini perubahan device-tree, jadi selalu ada risiko
 stabilitas per unit — speed-bin ada karena silikon memang diuji dan dibatasi.
 Tidak ada jalan memverifikasi ini tanpa mencoba di perangkat. Rollback:
 flash ulang backup boot/dtbo/vbmeta lama (zip ini menimpa ketiganya).
 
 Pemakaian:
-  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --dry-run
-  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --uv
+  python3 gpu_oc.py <kona-v2-gpu.dtsi> --tuned --dry-run
+  python3 gpu_oc.py <kona-v2-gpu.dtsi> --tuned
+  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --uv      # sama dengan --tuned
 """
 
 import re
@@ -152,14 +162,16 @@ def main(argv):
         print(__doc__)
         return 1
     path = argv[1]
-    do_oc = "--oc" in argv or ("--dry-run" in argv and "--gpu-683" not in argv)
+    # --tuned = OC + UV sekaligus; satu tombol untuk hasil yang dioptimalkan.
+    tuned = "--tuned" in argv or "--ocuv" in argv
+    do_oc = "--oc" in argv or tuned or ("--dry-run" in argv and "--gpu-683" not in argv)
     do_683 = "--gpu-683" in argv
-    do_uv = "--uv" in argv
+    do_uv = "--uv" in argv or tuned
     if do_oc and do_683:
-        print("gpu_oc: --oc dan --gpu-683 tidak bisa bersamaan")
+        print("gpu_oc: --oc/--tuned dan --gpu-683 tidak bisa bersamaan")
         return 1
     if not (do_oc or do_683 or do_uv):
-        print("gpu_oc: beri --oc / --gpu-683 / --uv")
+        print("gpu_oc: beri --tuned / --oc / --uv / --gpu-683")
         return 1
     dry = "--dry-run" in argv
 

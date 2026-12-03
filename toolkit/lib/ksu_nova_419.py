@@ -374,6 +374,44 @@ def patch_pkg_observer(ksu):
     )
 
 
+def patch_cpu_spoof(ksu):
+    """struct clocksource->vdso_clock_mode baru ada di 5.2."""
+    p = os.path.join(ksu, "extension", "cpu_spoof.c")
+    sub_once(
+        p,
+        "                {\n"
+        "                    struct clocksource **curr_cs_ptr =\n"
+        "                        (struct clocksource **)find_kernel_symbol_exact(\n"
+        "                            \"curr_clocksource\");\n"
+        "                    if (curr_cs_ptr && *curr_cs_ptr) {\n"
+        "                        (*curr_cs_ptr)->vdso_clock_mode =\n"
+        "                            VDSO_CLOCKMODE_ARCHTIMER;\n"
+        "                    } else {\n"
+        "                        pr_warn(\"ksu: set_spoof_cpu failed to resolve 'curr_clocksource'\\n\");\n"
+        "                        ++missing;\n"
+        "                    }\n"
+        "                }\n",
+        "                /* 4.19: struct clocksource belum punya vdso_clock_mode (baru di 5.2).\n"
+        "                 * Tanpa blok ini, spoof CPU tetap melaporkan gagal lewat\n"
+        "                 * simbol 'vdso_default' yang juga tidak ada di 4.19. */\n"
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 2, 0)\n"
+        "                {\n"
+        "                    struct clocksource **curr_cs_ptr =\n"
+        "                        (struct clocksource **)find_kernel_symbol_exact(\n"
+        "                            \"curr_clocksource\");\n"
+        "                    if (curr_cs_ptr && *curr_cs_ptr) {\n"
+        "                        (*curr_cs_ptr)->vdso_clock_mode =\n"
+        "                            VDSO_CLOCKMODE_ARCHTIMER;\n"
+        "                    } else {\n"
+        "                        pr_warn(\"ksu: set_spoof_cpu failed to resolve 'curr_clocksource'\\n\");\n"
+        "                        ++missing;\n"
+        "                    }\n"
+        "                }\n"
+        "#endif\n",
+        "clocksource vdso_clock_mode",
+    )
+
+
 def main(argv):
     if len(argv) != 3:
         print("pakai: ksu_nova_419.py <dir KernelSU/kernel> <dir kernel>", file=sys.stderr)
@@ -400,13 +438,14 @@ def main(argv):
         patch_su_mount_ns(ksu)
         patch_file_wrapper(ksu)
         patch_pkg_observer(ksu)
+        patch_cpu_spoof(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1
 
     with open(marker, "w", encoding="utf-8", newline="\n") as f:
         f.write("SukiSU-Nova backport untuk kernel 4.19 (lihat ksu_nova_419.py)\n")
-    print("  backport 4.19: 9 berkas ditambal")
+    print("  backport 4.19: 10 berkas ditambal")
     return 0
 
 

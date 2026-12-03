@@ -109,13 +109,13 @@ KVER="$(sed -n 's/^VERSION = //p;s/^PATCHLEVEL = //p;s/^SUBLEVEL = //p' "$KERNEL
 say "kernel tree : $KERNEL_DIR  (Linux $KVER)"
 say "device      : $DEVICE"
 
-# S20 FE 4G (SM-G780G / r8s) memakai SoC kona yang sama dengan r8q.
-# Repo ini tidak punya vendor/samsung/r8s.config, jadi pakai config r8q;
-# perbedaan panel/touch/charging ada di DTBO milik firmware masing-masing
-# (dan sengaja TIDAK ditimpa oleh package.sh).
-SEC_DEVICE="$DEVICE"
+# Target build hanya r8q (S20 FE 5G, SM-G781B, SM8250 kona).
+# r8s = S20 FE 4G (SM-G780F), Exynos 990 — platform lain, bukan kona.
+# Tree ini tidak punya DTS/defconfig r8s sama sekali, jadi jangan pernah
+# menghasilkan zip untuk codename itu.
 case "$DEVICE" in
-  r8s) SEC_DEVICE="r8q" ;;
+  r8q) SEC_DEVICE="r8q" ;;
+  *)   die "device '$DEVICE' tidak didukung. Kernel ini hanya untuk r8q (SM-G781B, kona). r8s = Exynos 990, bukan target tree ini." ;;
 esac
 say "output      : $OUT_DIR"
 say "jobs        : $JOBS"

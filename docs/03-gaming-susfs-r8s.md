@@ -1,4 +1,4 @@
-# 03 — Implementasi gabungan: gaming + SUSFS + r8s
+# 03 — Implementasi gabungan: gaming + SUSFS (target r8q)
 
 Dokumen ini mencatat apa yang benar-benar diimplementasikan dari tiga sumber
 yang diberikan, dan apa yang **tidak** diklaim.
@@ -139,13 +139,15 @@ GNU23 **tidak** dijadikan opsi: run `46992001844` gagal dengan
 `stddef.h:11:2: expected identifier` dan `types.h:33:17: redeclaration of
 C++ built-in type 'bool'` — kernel 4.19 tidak C23-clean.
 
-## Dukungan S20 FE 4G (`r8s`)
+## Dukungan device: hanya `r8q`
 
-- `r8s` = SM-G780**G** (Snapdragon 865). Config memakai `r8q` karena SoC sama.
-- Installer menerima `r8q`, `r8s`, `r8qxx`, `r8qxxx`.
-- **DTBO dan vbmeta tidak ditimpa** — tiap device tetap memakai DTBO firmware-nya
-  sendiri. Ini yang membuat satu kernel bisa dipakai di 4G dan 5G.
-- **Tidak didukung:** SM-G780**F** (Exynos 990) — SoC berbeda.
+- Target: **SM-G781B** (S20 FE 5G), SoC SM8250 "kona".
+- Installer: `do.devicecheck=1` dengan satu entri, `device.name1=r8q`.
+- **DTBO dan vbmeta tidak ditimpa** — device tetap memakai DTBO firmware-nya sendiri.
+- **`r8s` tidak didukung.** S20 FE 4G (SM-G780F) memakai Exynos 990, bukan kona.
+  Tree ini tidak punya DTS maupun defconfig `r8s` sama sekali, jadi `build.sh`
+  menolak `DEVICE` selain `r8q` dan `package.sh` tidak mendaftarkan codename lain.
+  Klaim "r8s = Snapdragon" di versi dokumen sebelumnya **salah** dan sudah dihapus.
 
 ## Peringatan
 

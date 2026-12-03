@@ -2,8 +2,13 @@
 #
 # package.sh - bungkus kernel jadi zip flashable AnyKernel3 (hardened)
 #
-# Default: devicecheck AKTIF untuk r8q + r8s (S20 FE 5G/4G Snapdragon),
-# dan blok dd ke dtbo/vbmeta DIBUANG supaya DTBO tiap device tidak tertimpa.
+# Default: devicecheck AKTIF untuk r8q saja (S20 FE 5G, SM-G781B, SM8250 kona),
+# dan blok dd ke dtbo/vbmeta DIBUANG supaya DTBO device tidak tertimpa.
+#
+# r8s sengaja TIDAK didaftarkan: r8s adalah S20 FE 4G (SM-G780F) berbasis
+# Exynos 990, platform yang sama sekali berbeda dari kona/SM8250. Source tree
+# ini tidak punya satu pun DTS/defconfig r8s, jadi kernel ini tidak akan pernah
+# cocok untuk device tersebut.
 #
 # Pemakaian:
 #   ./toolkit/package.sh                                  # auto dari out/
@@ -30,7 +35,7 @@ fi
 KERNEL=""          # auto: Image (upstream) atau Image.gz-dtb
 DTB="auto"
 OUTZIP="$ROOT/dist/kernel-r8q-$(date +%Y%m%d-%H%M).zip"
-DEVICE="r8q,r8s,r8qxx,r8qxxx"
+DEVICE="r8q"
 LABEL=""
 KEEP_DTBO=0
 KEEP_VBMETA=0
@@ -47,7 +52,7 @@ while [ $# -gt 0 ]; do
     --kernel)      KERNEL="$2"; shift 2 ;;
     --dtb)         DTB="$2"; shift 2 ;;
     --out)         OUTZIP="$2"; shift 2 ;;
-    --device)      DEVICE="$2"; shift 2 ;;  # boleh "r8q,r8s"
+    --device)      DEVICE="$2"; shift 2 ;;  # daftar dipisah koma; untuk kernel ini hanya "r8q"
     --label)       LABEL="$2"; shift 2 ;;
     --keep-dtbo)   KEEP_DTBO=1; shift ;;
     --keep-vbmeta) KEEP_VBMETA=1; shift ;;

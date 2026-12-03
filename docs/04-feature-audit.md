@@ -26,7 +26,7 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 1 | Source dari notKernel, di-fork lalu dikembangkan | ✅ | Workflow clone `KERNEL_REPO=https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git`, branch `staging`; UTS hasil build `4.19.325:ShangriLa/a2655089` |
 | 2 | Custom kernel (bukan tweaker KernelSU) | ✅ | Hasil build adalah `Image` + `dtb` yang **dikompilasi dari source** dengan defconfig/fragment/patch sendiri. KernelSU hanya Kconfig opsional (`--no-ksu` menghilangkannya). Zip dipasang lewat AnyKernel3 mengganti `boot`, bukan aplikasi |
 | 3 | Bisa di-build di GitHub | ✅ | `.github/workflows/build-kernel.yml`, runner `ubuntu-24.04`, 14/14 step hijau (run `46935245591`, `46937553107`) |
-| 4 | Terpasang di S20 FE 5G (r8q) **dan** 4G Snapdragon (r8s) | ✅* | `do.devicecheck=1`, `device.name1..4 = r8q, r8s, r8qxx, r8qxxx`; DTBO/vbmeta tidak ditimpa. *) verifikasi installer, bukan boot fisik |
+| 4 | Terpasang di S20 FE 5G (r8q) | ✅* | `do.devicecheck=1` dengan satu entri `device.name1=r8q`; DTBO/vbmeta tidak ditimpa. *) verifikasi installer, bukan boot fisik. **`r8s` dicabut**: S20 FE 4G = Exynos 990, tree ini tidak punya DTS/defconfig-nya |
 | 5 | KernelSU v3.3.1 | ✅ | `KSU_REF=v3.3.1+63`, di-checkout saat build; scan biner `KernelSU: 387` |
 | 6 | "Support all KernelSU Manager" | ➖ | Kompatibilitas manager ada di sisi aplikasi; yang bisa dijamin kernel adalah versi KernelSU dan API supercall-nya. Tidak ada flag kernel untuk ini |
 | 7 | MGLRU | ✅ | `CONFIG_LRU_GEN=y` + `LRU_GEN_ENABLED=y` sudah aktif dari defconfig, diverifikasi di `out/.config` |

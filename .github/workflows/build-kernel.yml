@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       device:
-        description: "Codename (r8q = S20 FE 5G, r8s = S20 FE 4G Snapdragon)"
+        description: "Codename (hanya r8q = S20 FE 5G SM-G781B; r8s = Exynos 990, tidak didukung)"
         default: "r8q"
         required: true
       opt:
@@ -162,8 +162,8 @@ jobs:
         run: |
           bash toolkit/package.sh \
             --dtb auto \
-            --device "r8q,r8s,r8qxx,r8qxxx" \
-            --label "Shangri-La Kernel r8q/r8s ($OPT)" \
+            --device "r8q" \
+            --label "Shangri-La Kernel r8q ($OPT)" \
             --out "dist/kernel-$DEVICE-${{ github.run_number }}.zip"
 
       - name: Unggah artifact
@@ -187,7 +187,7 @@ jobs:
             echo "| SUSFS | \`$SUSFS\` |"
             echo "| GPU OC / UV | \`$GPU_OC\` / \`$GPU_UV\` |"
             echo "| CFI | \`$CFI\` |"
-            echo "| device | \`r8q, r8s, r8qxx, r8qxxx\` |"
+            echo "| device | \`r8q\` (SM-G781B, SM8250 kona) |"
             echo "| ukuran zip | $(du -h dist/*.zip | cut -f1) |"
             echo "| sha256 | \`$(sha256sum dist/*.zip | cut -d' ' -f1)\` |"
             echo ""

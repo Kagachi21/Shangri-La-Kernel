@@ -1,4 +1,4 @@
-# Shangri-La Kernel — toolkit build r8q / r8s
+# Shangri-La Kernel — toolkit build r8q
 
 Repo: **`github.com/Kagachi21/Shangri-La-Kernel`**
 Source tree: **root repo** (tree 4.19.325 yang ditambahkan user, dari
@@ -9,9 +9,11 @@ ke `kernel/` lewat env `KERNEL_DIR=kernel`. Build lokal memakai tree di root.
 `build.sh` otomatis memulihkan `drivers/kernelsu` yang jadi file teks saat diekstrak
 di Windows dan meng-clone sKernelSU bila folder submodulnya kosong.
 
-Target perangkat: **Galaxy S20 FE 5G (r8q / SM-G781B)** dan **S20 FE 4G Snapdragon
-(r8s / SM-G780G)**. Keduanya SoC SM8250 "kona", jadi satu `Image` + satu `dtb` 3-blob
-melayani dua model sekaligus. **SM-G780F (Exynos 990) tidak didukung** — beda SoC total.
+Target perangkat: **hanya Galaxy S20 FE 5G (r8q / SM-G781B, SM8250 "kona")**.
+`r8s` adalah S20 FE 4G (SM-G780F) berbasis **Exynos 990** — platform yang berbeda
+total, dan tree ini **tidak punya satu pun DTS maupun defconfig `r8s`**. Karena itu
+`build.sh` menolak `DEVICE` selain `r8q`, dan `package.sh` hanya mendaftarkan
+`device.name1=r8q`.
 
 ## Ini kernel, bukan tweaker
 
@@ -112,10 +114,9 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
 ./toolkit/build.sh --ksu-ref v3.3.1+63 # pin versi KernelSU
 ./toolkit/build.sh --localversion ":Lycaon"
-DEVICE=r8s ./toolkit/build.sh          # target 4G (pakai fragment r8q)
 
 ./toolkit/verify.sh
-./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q/r8s v1"
+./toolkit/package.sh --dtb auto --out dist/v1.zip --label "Lycaon r8q v1"
 ```
 
 `--opt` menerima `off | safe | extra | gaming`. `gaming` menjalankan `safe` → `extra` →
@@ -157,19 +158,18 @@ Diambil langsung dari `build.sh` milik repo, bukan tebakan:
 
 `DEVICE` default `r8q`; fragment per-device tersedia untuk `r8q`, `y2q`, `z3q`, `c1q`, `c2q`, `x1q`, `f2q`, `bloomxq`, `gts7*`.
 
-**r8s tidak punya fragment sendiri.** Tree ini hanya menyediakan `vendor/samsung/r8q.config`,
-jadi `build.sh` memetakan `DEVICE=r8s` → fragment `r8q`:
+**Hanya `r8q` yang punya fragment.** `build.sh` menolak codename lain:
 
 ```bash
-SEC_DEVICE="$DEVICE"
 case "$DEVICE" in
-  r8s) SEC_DEVICE="r8q" ;;
+  r8q) SEC_DEVICE="r8q" ;;
+  *)   die "device tidak didukung (hanya r8q / SM-G781B, kona)" ;;
 esac
 ```
 
-Ini aman karena `r8q.config` mengatur hal-hal level platform kona (bukan peripheral
-spesifik model), dan `dtb` 3-blob di paket sudah mencakup `soc_rev` yang dipakai
-`r8s`. Yang **tidak** dibawa adalah overlay `dtbo` — dan memang tidak boleh.
+Ini disengaja. `r8s` bukan varian kona: S20 FE 4G memakai Exynos 990, sehingga
+`Image` hasil build ini tidak akan boot di sana. Yang **tidak** dibawa paket adalah
+overlay `dtbo` — dan memang tidak boleh.
 
 ### Syarat host: glibc ≥ 2.38
 
@@ -195,7 +195,7 @@ Default-nya **memperbaiki tiga kelemahan** paket aslinya:
 
 | Asli | Di toolkit ini |
 |---|---|
-| `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q` … `name4=r8qxxx` |
+| `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q` |
 | `dd` mentah ke `vbmeta` | blok dihapus, `vbmeta.img` dibuang dari zip |
 | `dd` mentah ke `dtbo` | blok dihapus, `dtbo.img` dibuang dari zip |
 
@@ -207,7 +207,7 @@ Perilaku asli: `./toolkit/package.sh --keep-dtbo --keep-vbmeta`
 `--device` menerima daftar dipisah koma, dan itu yang dipakai CI:
 
 ```bash
-./toolkit/package.sh --device "r8q,r8s,r8qxx,r8qxxx"
+./toolkit/package.sh --device "r8q"
 ```
 
 Hasilnya di `anykernel.sh`:
@@ -215,20 +215,17 @@ Hasilnya di `anykernel.sh`:
 ```
 do.devicecheck=1
 device.name1=r8q
-device.name2=r8s
-device.name3=r8qxx
-device.name4=r8qxxx
-# device.name5=c2q  (dimatikan: kernel ini untuk r8q,r8s,r8qxx,r8qxxx)
 ```
 
-`r8qxx`/`r8qxxx` adalah varian regional S20 FE 5G. `r8s` = S20 FE 4G Snapdragon.
 Baris device lain di template dikomentari, bukan dihapus, supaya kelihatan apa yang
-sengaja dimatikan.
+sengaja dimatikan. Menambahkan codename lain hanya akan membuat zip ter-flash di
+device yang tidak didukung kernel ini — jadi daftarnya sengaja satu.
 
 Kenapa `dtbo`/`vbmeta` **tidak** ikut ditulis: paket Shadow-One melakukan `dd` mentah ke
 keduanya, dan `dtbo.img`-nya hanya berisi overlay `r8q` (string model `SM-G781B REV01
-ENDC` / `ENDC_CHINA`). Kalau itu ditanam ke `r8s`, hasilnya paling baik tidak ngefek,
-paling buruk bootloop. Jadi paket kita membiarkan dtbo/vbmeta perangkat apa adanya.
+ENDC` / `ENDC_CHINA`). Kalau itu ditanam ke device lain, hasilnya paling baik tidak
+ngefek, paling buruk bootloop. Jadi paket kita membiarkan dtbo/vbmeta perangkat apa
+adanya.
 
 ## Status SUSFS: eksperimental, default OFF
 
@@ -298,7 +295,7 @@ hanya untuk dibaca/direferensikan.
 | `build.sh --susfs` | GitHub Actions run `46931734475` | **GAGAL** — ABI SUSFS v1.5.5 vs supercall v2 (lihat bagian di atas) |
 | `verify.sh` | hasil build CI + `Image.gz-dtb` Astral | 7 opsi wajib OK, gabungan dtb 3 blob terkonfirmasi |
 | `package.sh` | lokal (fixture Astral) + CI | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
-| `package.sh --device "r8q,r8s,r8qxx,r8qxxx"` | dry-run lokal | `device.name1..4` benar, `name5` dikomentari, dua blok `dd` hilang |
+| `package.sh --device "r8q"` | dry-run lokal + CI | `device.name1=r8q`, `name2..` dikomentari, dua blok `dd` hilang |
 | `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |
 | `extract.py config` | `Image.gz-dtb` Astral | 6.489 baris config terekstrak |

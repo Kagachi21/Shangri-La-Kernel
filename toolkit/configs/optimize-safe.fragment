@@ -62,11 +62,15 @@ CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 #    (ZRAM_BACKEND_LZO/ZSTD=y dari defconfig Samsung) dan masih bisa dipilih
 #    runtime lewat /sys/block/zram0/comp_algorithm.
 CONFIG_ZRAM_DEF_COMP_LZ4=y
-# ZRAM_WRITEBACK: izinkan zram membuang halaman idle ke backing device.
-# Tanpa ini zram hanya bisa menampung sampai penuh. Butuh backend swap file
-# yang disiapkan userspace; kalau tidak ada, opsi ini tidak dipakai sama sekali
-# (nol ongkos saat idle).
-CONFIG_ZRAM_WRITEBACK=y
+# ZRAM_WRITEBACK: TIDAK BISA DINYALAKAN DI TREE INI.
+# Kode writeback di drivers/block/zram/zram_drv.c adalah backport dari 5.x
+# yang memakai API blok yang belum ada di 4.19:
+#   zram_drv.c:576  blkdev_put(bdev, zram)                       -> 4.19: 1 arg
+#   zram_drv.c:663  blkdev_get_by_dev(dev, BLK_OPEN_READ|..., ..) -> 4.19: 2 arg, tanpa BLK_OPEN_*
+#   zram_drv.c:743  bio_alloc(zram->bdev, 1, opf, GFP_NOIO)       -> 4.19: 2 arg
+# Terbukti gagal di run 47210740677: 7 error di zram_drv.o, kedua varian.
+# Jadi ini bukan pilihan optimasi, memang tidak bisa dikompilasi.
+# CONFIG_ZRAM_WRITEBACK is not set
 # Algoritma kripto/kompresi yang dipakai zram + swap. LZ4/LZ4HC/ZSTD harus
 # built-in: zram memilih kompresor saat modul zram diinisialisasi, dan kalau
 # algoritmanya berupa modul, inisialisasi zram bisa jatuh ke lzo diam-diam.

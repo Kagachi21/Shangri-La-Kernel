@@ -287,13 +287,57 @@ if [ -f "$KSU_MK" ] && grep -q 'Version $(SUSFS_VERSION)) found!' "$KSU_MK"; the
 fi
 
 # Patch SUSFS sisi kernel (fs/susfs.c + hook di vfs/proc/overlayfs).
-# Patch ini sudah diadaptasi ke tree Samsung ini; kalau upstream berubah,
-# `patch` akan berhenti dengan jelas, bukan menghasilkan kernel rusak.
+#
+# KENAPA ADA PEMERIKSAAN VERSI DI SINI
+# SUSFS punya dua sisi: patch kernel (fs/susfs.c + hook) dan lem di sisi
+# KernelSU yang menerjemahkan perintah dari userspace. Keduanya harus memakai
+# nomor perintah DAN bentuk struct yang sama.
+#
+#   - Patch kernel untuk 4.19 yang tersedia (upstream, branch kernel-4.19,
+#     dan salinan di toolkit/susfs/) adalah **v1.5.5**. Tidak ada v2.x untuk
+#     4.19 — diperiksa 2026-12-04 di gitlab.com/simonpunk/susfs4ksu.
+#   - sKernelSU v3.3.0-25 membawa lem **v2.x**: ia memanggil
+#     susfs_show_version(), susfs_get_enabled_features(), susfs_show_variant(),
+#     susfs_set_avc_log_spoofing(), susfs_add_sus_path_loop(),
+#     susfs_start_sdcard_monitor_fn(), susfs_is/set_current_proc_umounted().
+#     Tidak satu pun dari itu ada di v1.5.5 -> link vmlinux gagal
+#     (undefined symbol), dan walaupun dipaksa jalan, struct
+#     st_susfs_version/st_susfs_variant yang dipertukarkan beda layout.
+#   - SukiSU-Nova v3.0.0 tidak punya CONFIG_KSU_SUSFS sama sekali. Yang ada
+#     hanya kernel/extension/susfs_extension.c, yaitu jembatan UI manager ke
+#     `ksud susfs status` — bukan dukungan kernel.
+#
+# Jadi menyalakan --susfs hari ini menghasilkan kernel yang gagal di link atau
+# (kalau dipaksa) SUSFS yang melaporkan versi salah ke userspace. Lebih baik
+# berhenti di sini dengan pesan jelas daripada mengirim zip yang tidak boot.
+# SUSFS_EXPERIMENTAL=1 melewati pemeriksaan ini untuk yang mau memport sendiri.
 if [ "$DO_SUSFS" = 1 ]; then
   [ "$DO_KSU" = 1 ] || die "SUSFS membutuhkan KernelSU (jangan pakai --no-ksu)"
   SUSFS_PATCH="$HERE/susfs/50_add_susfs_in_kernel-4.19-samsung.patch"
   [ -f "$SUSFS_PATCH" ] || die "patch SUSFS tidak ada: $SUSFS_PATCH"
-  say "apply SUSFS (kernel-side hooks)"
+
+  if [ "${SUSFS_EXPERIMENTAL:-0}" != 1 ]; then
+    if ! grep -rqs "config KSU_SUSFS" "$KSU_DIR/kernel/Kconfig"; then
+      die "SUSFS: $KSU_SOURCE tidak punya CONFIG_KSU_SUSFS di kernel/Kconfig.
+     SukiSU-Nova v3.0.0 tidak mendukung SUSFS sisi kernel (hanya punya
+     kernel/extension/susfs_extension.c = jembatan UI manager, bukan hook).
+     Pakai KSU_SOURCE=skernel, atau kirim --no-susfs."
+    fi
+    if grep -rqs "susfs_show_version\|susfs_get_enabled_features" "$KSU_DIR/kernel"; then
+      die "SUSFS: versi tidak cocok.
+     $KSU_SOURCE memakai API SUSFS v2.x (susfs_show_version, dst).
+     Patch kernel 4.19 yang tersedia hanya v1.5.5 (tidak ada v2.x untuk 4.19).
+     Selisihnya bukan cuma nama fungsi: struct st_susfs_version /
+     st_susfs_variant / st_susfs_enabled_features yang dipertukarkan dengan
+     userspace beda layout, jadi memaksa link akan menghasilkan SUSFS yang
+     melaporkan data salah.
+     Kalau kamu memang mau memport sendiri: SUSFS_EXPERIMENTAL=1."
+    fi
+  else
+    warn "SUSFS_EXPERIMENTAL=1 — pemeriksaan versi dilewati, hasil belum tentu jalan"
+  fi
+
+  say "apply SUSFS (kernel-side hooks, v1.5.5)"
   patch -p1 -d "$KERNEL_DIR" --forward --no-backup-if-mismatch < "$SUSFS_PATCH" >/dev/null \
     || die "patch SUSFS gagal — cek konflik di $KERNEL_DIR"
   ok "SUSFS applied"

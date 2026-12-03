@@ -225,6 +225,14 @@ else:
     open(p, 'w', encoding='utf-8', newline='\n').write(s2)
     print('  MODULE_IMPORT_NS: %d blok dibatasi ke >= 5.3' % n)
 PYEOF
+
+  # Celah API 4.19 lainnya (seccomp, tracepoint prio, TWA_RESUME). Patcher
+  # menolak jalan kalau tree bukan 4.19, dan gagal keras kalau pola upstream
+  # berubah — supaya tidak diam-diam menghasilkan kernel yang salah.
+  say "backport SukiSU-Nova ke 4.19"
+  "$PY" "$HERE/lib/ksu_nova_419.py" "$KSU_DIR/kernel" "$KERNEL_DIR" \
+    || die "backport SukiSU-Nova ke 4.19 gagal"
+  ok "backport 4.19 applied"
 fi
 
 # sKernelSU v3.3.1+ punya bug Makefile: `$(info ...) found!` menyisakan teks

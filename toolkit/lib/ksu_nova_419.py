@@ -261,6 +261,79 @@ def patch_su_mount_ns(ksu):
     )
 
 
+def patch_file_wrapper(ksu):
+    """4.19 punya clone_file_range/dedupe_file_range, bukan remap_file_range,
+    dan belum punya ->iopoll sama sekali."""
+    p = os.path.join(ksu, "infra", "file_wrapper.c")
+
+    # --- iopoll: baru ada di 5.1 -------------------------------------------
+    sub_once(
+        p,
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)\n"
+        "static int ksu_wrapper_iopoll(struct kiocb *kiocb, struct io_comp_batch *icb, unsigned int v)\n",
+        "/* 4.19: struct file_operations belum punya ->iopoll (baru ada di 5.1). */\n"
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n"
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)\n"
+        "static int ksu_wrapper_iopoll(struct kiocb *kiocb, struct io_comp_batch *icb, unsigned int v)\n",
+        "buka guard iopoll",
+    )
+    sub_once(
+        p,
+        "    return orig->f_op->iopoll(kiocb, spin);\n"
+        "}\n"
+        "#endif\n",
+        "    return orig->f_op->iopoll(kiocb, spin);\n"
+        "}\n"
+        "#endif\n"
+        "#endif /* LINUX_VERSION_CODE >= 5.1 */\n",
+        "tutup guard iopoll",
+    )
+    sub_once(
+        p,
+        "    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;\n",
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n"
+        "    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;\n"
+        "#endif\n",
+        "assign iopoll",
+    )
+
+    # --- remap_file_range: baru ada di 4.20 ---------------------------------
+    sub_once(
+        p,
+        "static loff_t ksu_wrapper_remap_file_range(struct file *file_in, loff_t pos_in, struct file *file_out, loff_t pos_out,\n"
+        "                                           loff_t len, unsigned int remap_flags)\n"
+        "{\n",
+        "/* 4.20 baru mengganti clone_file_range/dedupe_file_range dengan\n"
+        " * remap_file_range (+ REMAP_FILE_DEDUP). Di 4.19 keduanya tidak ada,\n"
+        " * jadi wrapper ini dilewati: clone/dedupe pada berkas yang di-wrap\n"
+        " * mengembalikan EOPNOTSUPP, bukan crash. */\n"
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n"
+        "static loff_t ksu_wrapper_remap_file_range(struct file *file_in, loff_t pos_in, struct file *file_out, loff_t pos_out,\n"
+        "                                           loff_t len, unsigned int remap_flags)\n"
+        "{\n",
+        "buka guard remap_file_range",
+    )
+    sub_once(
+        p,
+        "        return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n"
+        "    }\n"
+        "}\n",
+        "        return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n"
+        "    }\n"
+        "}\n"
+        "#endif /* LINUX_VERSION_CODE >= 4.20 */\n",
+        "tutup guard remap_file_range",
+    )
+    sub_once(
+        p,
+        "    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;\n",
+        "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n"
+        "    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;\n"
+        "#endif\n",
+        "assign remap_file_range",
+    )
+
+
 def main(argv):
     if len(argv) != 3:
         print("pakai: ksu_nova_419.py <dir KernelSU/kernel> <dir kernel>", file=sys.stderr)
@@ -285,13 +358,14 @@ def main(argv):
         patch_syscall_hook_manager(ksu)
         patch_twa_resume(ksu)
         patch_su_mount_ns(ksu)
+        patch_file_wrapper(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1
 
     with open(marker, "w", encoding="utf-8", newline="\n") as f:
         f.write("SukiSU-Nova backport untuk kernel 4.19 (lihat ksu_nova_419.py)\n")
-    print("  backport 4.19: 7 berkas ditambal")
+    print("  backport 4.19: 8 berkas ditambal")
     return 0
 
 

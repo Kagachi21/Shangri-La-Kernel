@@ -22,15 +22,21 @@ KEBIJAKAN (sengaja konservatif):
          bin 1/2/4: 670 -> 840, bin 3: 525 -> 670. Tegangan tidak disentuh.
   --uv : 840 MHz 278 -> 262 (corner 670 MHz), 670 MHz 262 -> 230
          (corner 587 MHz). Dua OPP teratas saja; yang lain tidak diubah.
-  --tuned : OC + UV sekaligus, dan ini yang dianjurkan. Hasilnya bukan
-         sekadar dua operasi ditumpuk: frekuensi naik SATU tingkat sementara
-         tegangan mengikuti corner frekuensi LAMA, jadi:
-             bin 1/2/4 : 670@262  ->  840@262   (+170 MHz, tegangan sama)
-             bin 3     : 525@192  ->  670@230   (+145 MHz, +1 corner)
-         Bin 0 tetap 840@278 (sudah puncak tabel, tidak di-UV — justru OPP
-         dengan beban paling tinggi, jadi dibiarkan di corner aslinya).
-         Bus DDR untuk 840 dan 670 sama-sama level 11, jadi tidak ada corner
-         bus baru yang perlu ditambah.
+  --tuned : OC frekuensi dengan TEGANGAN STOCK untuk frekuensi tujuan.
+         bin 1/2/4 : 670 -> 840, dan 840 memakai corner 278 yang memang sudah
+                     ditetapkan tabel untuk 840 MHz
+         bin 3     : 525 -> 670, dan 670 memakai corner 262 yang memang sudah
+                     ditetapkan tabel untuk 670 MHz
+         Jadi tidak ada undervolt sama sekali: setiap frekuensi berjalan pada
+         corner yang ditulis driver untuk frekuensi itu.
+
+         KOREKSI PENTING dari versi sebelumnya: dulu --tuned menurunkan OPP
+         840 MHz dari 278 ke 262 dengan alasan "bin 0 tidak di-UV". Itu salah.
+         Tabel OPP dipakai bersama oleh SEMUA speed-bin — bin 0 juga berjalan
+         di 840 MHz. Menurunkan corner 840 ke 262 berarti menurunkan tegangan
+         bin 0 juga, di OPP dengan beban paling tinggi. Itu undervolt pada
+         titik paling rawan, dan sudah dibuang dari --tuned. Yang masih mau
+         undervolt bisa memakai --uv secara terpisah.
 
 Semua default MATI. Ini perubahan device-tree, jadi selalu ada risiko
 stabilitas per unit — speed-bin ada karena silikon memang diuji dan dibatasi.
@@ -40,7 +46,7 @@ flash ulang backup boot/dtbo/vbmeta lama (zip ini menimpa ketiganya).
 Pemakaian:
   python3 gpu_oc.py <kona-v2-gpu.dtsi> --tuned --dry-run
   python3 gpu_oc.py <kona-v2-gpu.dtsi> --tuned
-  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --uv      # sama dengan --tuned
+  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --uv      # OC + UV (lebih agresif)
 """
 
 import re
@@ -162,11 +168,13 @@ def main(argv):
         print(__doc__)
         return 1
     path = argv[1]
-    # --tuned = OC + UV sekaligus; satu tombol untuk hasil yang dioptimalkan.
+    # --tuned = OC frekuensi dengan tegangan stock untuk frekuensi tujuan.
+    # TIDAK menurunkan corner OPP (lihat catatan "KOREKSI PENTING" di docstring:
+    # OPP 840 dipakai bersama semua bin, jadi menurunkannya = undervolt bin 0).
     tuned = "--tuned" in argv or "--ocuv" in argv
     do_oc = "--oc" in argv or tuned or ("--dry-run" in argv and "--gpu-683" not in argv)
     do_683 = "--gpu-683" in argv
-    do_uv = "--uv" in argv or tuned
+    do_uv = "--uv" in argv
     if do_oc and do_683:
         print("gpu_oc: --oc/--tuned dan --gpu-683 tidak bisa bersamaan")
         return 1

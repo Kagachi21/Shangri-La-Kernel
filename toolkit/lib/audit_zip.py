@@ -86,9 +86,12 @@ GROUP_TO_BIN = {
 STOCK = {0: 840, 1: 670, 2: 670, 3: 525, 4: 670}
 TUNED = {0: 840, 1: 840, 2: 840, 3: 670, 4: 840}
 
-# Corner RPMh acuan setelah --gpu-tuned: 840 turun ke corner milik 670 (262),
-# dan 670 turun ke corner milik 587 (230). 587/525 tidak berubah.
-TUNED_OPP = {840: 262, 670: 230}
+# Corner RPMh acuan. `--tuned` sekarang HANYA menaikkan frekuensi; tegangan
+# setiap frekuensi tetap corner yang ditulis driver untuk frekuensi itu.
+# Sebelumnya --tuned menurunkan OPP 840 ke 262, dan itu keliru: tabel OPP
+# dipakai bersama semua speed-bin, jadi bin 0 (yang memang 840 MHz) ikut
+# ter-undervolt di OPP paling berat. Kedua mode sekarang harus corner stock.
+STOCK_OPP = {840: 278, 670: 262}
 
 
 def walk_fdt(data, base):
@@ -230,14 +233,13 @@ def main(argv):
         if t['opp']:
             print('    OPP corner: %s' % ', '.join(
                 '%d MHz=%d' % (k, v) for k, v in sorted(t['opp'].items())))
-            if a.expect_tuned:
-                for hz, want in TUNED_OPP.items():
-                    got = t['opp'].get(hz)
-                    mark = 'OK  ' if got == want else 'FAIL'
-                    print('    %s corner %d MHz: %s (acuan tuned %s)'
-                          % (mark, hz, got, want))
-                    if got != want:
-                        fail += 1
+            for hz, want in STOCK_OPP.items():
+                got = t['opp'].get(hz)
+                mark = 'OK  ' if got == want else 'FAIL'
+                print('    %s corner %d MHz: %s (acuan stock %s — jangan di-UV)'
+                      % (mark, hz, got, want))
+                if got != want:
+                    fail += 1
 
     print('\n== anykernel.sh ==')
     for line in ak.splitlines():

@@ -45,6 +45,12 @@ REQUIRED = {
     'CONFIG_ANDROID_BINDERFS': 'y',
     'CONFIG_F2FS_FS': 'y',
     'CONFIG_FS_ENCRYPTION': 'y',
+    # `config KSU` bergantung pada `KPROBES && EXT4_FS`. Kalau KPROBES hilang,
+    # olddefconfig membuang CONFIG_KSU tanpa error sama sekali — kernel jadi
+    # tanpa root dan tidak ada satu pesan pun yang memberitahu. Dua baris ini
+    # yang membuat kegagalan itu terlihat.
+    'CONFIG_KPROBES': 'y',
+    'CONFIG_KSU': 'y',
 }
 
 # Harus tetap mati. Dua kelompok:

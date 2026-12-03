@@ -15,6 +15,16 @@
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
 
+# 1b) KPROBES — prasyarat KernelSU, BUKAN tuning.
+#     `config KSU` di kernel/Kconfig sKernelSU/SukiSU-Nova berbunyi
+#     `depends on KPROBES && EXT4_FS`. Tanpa KPROBES, olddefconfig membuang
+#     CONFIG_KSU tanpa error — hasilnya kernel tanpa root, dan tidak ada satu
+#     pesan pun yang memberitahu.
+#     Dulu baris ini hanya ada di optimize-gaming.fragment, jadi varian
+#     `--variant stock` (OPT=safe) kehilangan KernelSU sepenuhnya. Sekarang
+#     ditaruh di sini karena fragment ini di-apply untuk SEMUA varian.
+CONFIG_KPROBES=y
+
 # 2) KALLSYMS_ALL — KernelSU, NoMount, dan Baseband-guard mencari simbol
 #    internal lewat kallsyms. Tanpa ALL sebagian simbol tidak terdaftar dan
 #    hook jatuh ke jalur "symbol tidak ketemu".

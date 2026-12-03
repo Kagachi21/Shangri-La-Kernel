@@ -47,7 +47,11 @@ echo "${CYN}== identitas kernel ==${RST}"
 
 echo
 echo "${CYN}== opsi wajib ==${RST}"
-REQUIRED=(ARCH_KONA ARM64 EROFS_FS ANDROID_BINDERFS F2FS_FS FS_ENCRYPTION FS_ENCRYPTION_INLINE_CRYPT)
+# KPROBES + KSU ada di sini karena `config KSU` bergantung pada
+# `KPROBES && EXT4_FS`: tanpa KPROBES, olddefconfig membuang CONFIG_KSU tanpa
+# error, dan hasilnya kernel tanpa root. Ini pernah terjadi pada varian stock
+# saat KPROBES hanya dipasang di profil gaming.
+REQUIRED=(ARCH_KONA ARM64 EROFS_FS ANDROID_BINDERFS F2FS_FS FS_ENCRYPTION FS_ENCRYPTION_INLINE_CRYPT KPROBES KSU)
 for k in "${REQUIRED[@]}"; do
   if "$PY" "$HERE/lib/extract.py" check "$CFG" "$k" >/dev/null 2>&1; then
     printf '  %sOK%s   %s\n' "$GRN" "$RST" "CONFIG_$k"

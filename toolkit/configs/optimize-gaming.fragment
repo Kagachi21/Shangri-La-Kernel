@@ -10,9 +10,10 @@
 #   CONFIG_SCHED_MC=y, CONFIG_PSI=y
 #   CONFIG_CPU_EVENT_BOOST (default y -> input/frame-ready boost jalan)
 #
-# SukiSU-Nova (KSU) butuh KPROBES + EXT4_FS. EXT4 sudah y di defconfig;
-# KPROBES sampai sekarang masih not set, jadi nyalakan eksplisit.
-CONFIG_KPROBES=y
+# SukiSU-Nova / sKernelSU butuh KPROBES + EXT4_FS. EXT4 sudah y di defconfig.
+# CONFIG_KPROBES dipasang di optimize-features.fragment, bukan di sini — kalau
+# ditaruh di sini, varian stock (OPT=safe) kehilangan KernelSU tanpa peringatan.
+# Lihat catatan "1b" di file itu.
 
 # ---------------------------------------------------------------- CPU/scheduler
 CONFIG_UCLAMP_TASK=y

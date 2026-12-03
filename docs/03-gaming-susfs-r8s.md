@@ -119,7 +119,7 @@ corner OPP dari source hasil patch, jadi perubahannya terlihat di log.
 **Risiko nyata:** speed-bin ada karena silikon diuji per unit. Unit bin 3
 mungkin memang tidak stabil di 670 MHz. Tidak ada cara membuktikan stabilitas
 di runner; satu-satunya uji adalah pemakaian di perangkat. Rollback selalu
-possible dengan flash `boot.img` lama — zip ini tidak menyentuh `dtbo`.
+possible dengan flash backup `boot`/`dtbo`/`vbmeta` lama (zip ini menimpa ketiganya).
 
 CPU **tidak** di-OC/UV. Voltage LUT CPU berada di hardware OSM/EPSS dan dibaca
 lewat `readl_relaxed(REG_VOLT_LUT)` di `drivers/cpufreq/qcom-cpufreq-hw.c`;

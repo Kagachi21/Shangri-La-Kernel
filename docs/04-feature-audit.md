@@ -26,7 +26,7 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 1 | Source dari notKernel, di-fork lalu dikembangkan | ✅ | Workflow clone `KERNEL_REPO=https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git`, branch `staging`; UTS hasil build `4.19.325:ShangriLa/a2655089` |
 | 2 | Custom kernel (bukan tweaker KernelSU) | ✅ | Hasil build adalah `Image` + `dtb` yang **dikompilasi dari source** dengan defconfig/fragment/patch sendiri. KernelSU hanya Kconfig opsional (`--no-ksu` menghilangkannya). Zip dipasang lewat AnyKernel3 mengganti `boot`, bukan aplikasi |
 | 3 | Bisa di-build di GitHub | ✅ | `.github/workflows/build-kernel.yml`, runner `ubuntu-24.04`, 14/14 step hijau (run `46935245591`, `46937553107`) |
-| 4 | Terpasang di S20 FE 5G (r8q) | ✅* | `do.devicecheck=1` dengan satu entri `device.name1=r8q`; DTBO/vbmeta tidak ditimpa. *) verifikasi installer, bukan boot fisik. **`r8s` dicabut**: S20 FE 4G = Exynos 990, tree ini tidak punya DTS/defconfig-nya |
+| 4 | Terpasang di S20 FE 5G (r8q) | ✅* | `do.devicecheck=1` dengan satu entri `device.name1=r8q`; `dtbo.img` hasil build ikut ditimpa dan `vbmeta.img` flags=3 ikut ditulis (wajib setelah `boot.img` di-repack). *) verifikasi installer, bukan boot fisik. **`r8s` dicabut**: S20 FE 4G = Exynos 990, tree ini tidak punya DTS/defconfig-nya |
 | 5 | KernelSU v3.3.1 | ✅* | Default sekarang **pin asli notKernel `v3.3.0-25`** (gitlink `7d46da2a`) supaya manager `KernelSU_v3.3.0-25_32626-release.apk` cocok; versi `v3.3.1+63` tersedia lewat `KSU_SHA=d3bc4db...`. *) manager harus APK dari sKernelSU, bukan KernelSU official |
 | 6 | "Support all KernelSU Manager" | ➖ | Kompatibilitas manager ada di sisi aplikasi; yang bisa dijamin kernel adalah versi KernelSU dan API supercall-nya. Tidak ada flag kernel untuk ini |
 | 7 | MGLRU | ✅ | `CONFIG_LRU_GEN=y` + `LRU_GEN_ENABLED=y` sudah aktif dari defconfig, diverifikasi di `out/.config` |
@@ -44,7 +44,7 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 19 | OC GPU | ⚠️ | `toolkit/lib/gpu_oc.py --oc`, flag `--gpu-oc`. Naik satu tingkat: bin 1/2/4 670→840, bin 3 525→670, bin 0 sudah maksimal. Tegangan tidak diubah |
 | 20 | Undervolt | ⚠️ / ❌ | GPU: `--gpu-uv`, corner 840 MHz 278→262 dan 670 MHz 262→230 (konstanta RPMh yang sudah dipakai OPP lain). **CPU: tidak mungkin dari kernel** — lihat belakang |
 | 21 | Optimasi "RedMagic 11 Pro" | ✅* | Profil `gaming`: `CPU_BOOST`, `CPU_EVENT_BOOST`, `schedutil`, BFQ, zstd, PSI, BBR+fq/fq_codel/CAKE, debug off. *) tanpa overclock/tegangan/thermal dimatikan; RedMagic punya kipas aktif & 165 Hz yang tidak bisa ditiru kernel |
-| 22 | Pakai di One UI 8.0 atau AOSP | ✅* | `supported.versions=14 - 17` (One UI 8 = Android 16, masuk rentang). AnyKernel3 mengganti kernel di `boot` dan **mempertahankan ramdisk ROM**, serta tidak menyentuh `dtbo`/`vbmeta` — jadi tidak mengikat ke ROM tertentu. *) tetap belum boot-test |
+| 22 | Pakai di One UI 8.0 atau AOSP | ✅* | `supported.versions=14 - 17` (One UI 8 = Android 16, masuk rentang). AnyKernel3 mengganti kernel di `boot` dan **mempertahankan ramdisk ROM**, tetapi menimpa `dtbo` dari tree yang sama dan menulis `vbmeta` flags=3 — jadi tetap perlu ROM dengan DTS/overlay yang cocok. *) tetap belum boot-test |
 
 ## Kenapa CPU undervolt tidak bisa dilakukan di sini
 

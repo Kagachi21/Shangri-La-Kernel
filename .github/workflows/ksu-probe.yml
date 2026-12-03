@@ -59,6 +59,13 @@ jobs:
           KSU_PROBE: "1"
           KSU_SOURCE: ${{ inputs.ksu_source }}
         run: |
+          echo "=== SECCOMP di .config ==="
+          grep -i "CONFIG_SECCOMP" out/.config || echo "TIDAK ADA di .config"
+          echo "=== SECCOMP di autoconf.h ==="
+          grep -i "define CONFIG_SECCOMP" out/include/generated/autoconf.h || echo "TIDAK ADA di autoconf.h"
+          echo "=== struct seccomp di header ==="
+          sed -n '1,35p' kernel/include/linux/seccomp.h
+          echo "=== probe ==="
           bash toolkit/build.sh --device r8q --opt gaming --no-susfs
 
       - name: Unggah log probe

@@ -267,6 +267,12 @@ device.name1=r8q          # hapus y2q/z3q/c2q kalau kernel-mu khusus r8q
 
 Simpan `dtbo.img` & `vbmeta.img` hanya kalau kamu yakin ROM target-nya sama dengan yang dipakai pembuat acuan. Kalau ragu: **buang kedua blok itu** dan biarkan dtbo/vbmeta bawaan ROM.
 
+> **Update 2026-12-03:** keputusan final build ini berbeda. `vbmeta` **wajib**
+> ditulis dengan `flags=3` karena `boot.img` hasil repack kehilangan tanda tangan
+> AVB; tanpa itu device berhenti di download mode. `dtbo` juga **ditimpa** dari
+> DTS tree yang sama sejak r3. Blok `dd` dipertahankan di `anykernel.sh`;
+> lihat `toolkit/README.md` dan `docs/04-feature-audit.md`.
+
 ---
 
 ## Fase 6 — Flash & rollback

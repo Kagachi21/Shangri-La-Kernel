@@ -85,16 +85,16 @@ palsu dan berisiko. Karena itu tidak kami ship.
 
 | Permintaan | Status | Bukti |
 |---|---|---|
-| `CONFIG_SCHED_WALT=y` | ✅ | Sudah aktif dari defconfig, tidak perlu ditambah |
+| `CONFIG_SCHED_WALT=y` | ❌ | Simbol `SCHED_WALT` tidak ada di Kconfig tree ini; `kona-perf_defconfig` juga tidak memuatnya. Yang aktif EEVDF + CASS + PELT (lihat `docs/03-gaming-susfs-r8s.md`), jadi WALT tidak bisa dinyalakan tanpa backport kode |
 | MGLRU | ✅ | `LRU_GEN=y` + `LRU_GEN_ENABLED=y` |
 | `CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y` | ✅ | Aktif |
 | Uclamp task/group | ✅ | verify CI: `CONFIG_UCLAMP_TASK=y`, `UCLAMP_TASK_GROUP=y`, buckets 20 |
-| HZ 250 | ✅ | `CONFIG_HZ_250=y` |
-| mq-deadline / kyber / BFQ | ✅ | Kyber & BFQ sudah y; default diubah ke `kyber`. `mq-deadline` gagal compile di 4.19 ini |
+| HZ 250 | ⚠️ (r4) | Fragment gaming menambahkan `CONFIG_HZ_250=y`; base `kona-perf_defconfig` memakai HZ_300. Verifikasi akhir di build r4 |
+| mq-deadline / kyber / BFQ | ⚠️ (r4) | BFQ sudah y; kyber diaktifkan di r4. Default tetap SSG karena tree ini tidak punya simbol `CONFIG_DEFAULT_IOSCHED`. `mq-deadline` gagal compile di 4.19 ini |
 | BBR + fq/fq_codel/CAKE | ✅ | verify CI: `DEFAULT_TCP_CONG="bbr"`, `NET_SCH_CAKE=y` |
 | ZRAM zstd/lz4 | ✅ | verify CI: `CONFIG_ZRAM_DEF_COMP_ZSTD=y`; `CRYPTO_LZ4` + `CRYPTO_ZSTD` keduanya y |
 | Node `batt_slate_mode` / `store_mode` | ✅ | `drivers/battery_v2/sec_battery_sysfs.c:53,77`; `store_mode` benar memutus charging |
-| Debug/logging dimatikan | ✅ (r4) | fragment gaming mematikan `DEBUG_KERNEL`, `PRINTK_TIME`, `SCHED_DEBUG`, `SCHEDSTATS`, `TIMER_STATS` |
+| Debug/logging dimatikan | ✅ (r4) | `DEBUG_KERNEL` dan `PRINTK_TIME` off di `.config` final. `SCHED_DEBUG`, `SCHEDSTATS`, `TIMER_STATS` tidak ada di Kconfig tree ini, jadi tidak bisa diubah lewat config |
 | IKCONFIG sesuai .config akhir | ✅ (r4) | `build.sh` menyalin `.config` final ke `arch/arm64/configs/stock-defconfig` sebelum kompilasi; `syncconfig` saja tidak cukup karena `kernel/kernel/Makefile:132` menggzip file tetap itu |
 
 ### Tersedia tapi eksperimental / belum boot-test
@@ -103,6 +103,7 @@ palsu dan berisiko. Karena itu tidak kami ship.
 |---|---|---|
 | GPU 670/683 MHz @ NOM/SVS_L2 | ⚠️ | OPP 670 sudah `262` (NOM+6), **bukan** NOM_L1(320) — sudah memenuhi. OPP 305–441 sudah `16` (retention), lebih rendah dari MIN_SVS(48) — tidak bisa diturunkan lagi. Entry **683 MHz tidak ada di source mana pun**; ditambahkan hanya lewat `--gpu-683`, build-test, risiko PLL/gpu fault |
 | CFI ARM64 | ⚠️ | `--cfi`, 14/14 build sukses, belum boot-test |
+| SUSFS | ⚠️ | Default **off**: patch 4.19 yang ada masih ABI v1.5.5, sedangkan sKernelSU v3.3.0-25 memakai ABI v2.x. `--susfs` tetap tersedia sebagai eksperimen |
 | SukiSU-Nova | ❌ | Compile gagal di 4.19: `MODULE_IMPORT_NS`, `seccomp.filter`, `__NR_reboot` (API GKI ≥ 5.9). Manager Nova hanya cocok kernel Nova |
 
 ### Tidak bisa / tidak ada bahan

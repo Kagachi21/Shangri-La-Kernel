@@ -1,0 +1,72 @@
+name: KSU compile probe (dev)
+
+# Kompilasi HANYA drivers/kernelsu, tanpa Image/dtb/dtbo.
+# Tujuan: iterasi backport SukiSU-Nova ke 4.19 tanpa menunggu build penuh.
+# Workflow ini TIDAK pernah membuat rilis dan TIDAK menyentuh release apa pun.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ksu_source:
+        description: "Sumber KernelSU"
+        type: choice
+        options: ["sukisu-nova", "skernel"]
+        default: "sukisu-nova"
+
+permissions:
+  contents: read
+
+env:
+  KERNEL_REPO: "https://github.com/notkernel-oss/not_samsung.sm8250-4.19.git"
+  KERNEL_BRANCH: "staging"
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout toolkit
+        uses: actions/checkout@v4
+
+      - name: Pasang dependensi
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev \
+            zip unzip git curl jq zstd python3 cpio rsync patch \
+            device-tree-compiler gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Clone source kernel
+        run: |
+          git clone --depth=1 --single-branch -b "$KERNEL_BRANCH" \
+            "$KERNEL_REPO" kernel
+          echo "commit: $(git -C kernel rev-parse --short HEAD)"
+
+      - name: Cache Neutron clang
+        uses: actions/cache@v4
+        with:
+          path: ~/tc/clang
+          key: neutron-clang-06092026-${{ runner.os }}
+          restore-keys: |
+            neutron-clang-
+
+      - name: Probe
+        env:
+          KERNEL_DIR: kernel
+          CLANG_DIR: /home/runner/tc/clang
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KSU_PROBE: "1"
+          KSU_SOURCE: ${{ inputs.ksu_source }}
+        run: |
+          bash toolkit/build.sh --device r8q --opt gaming --no-susfs
+
+      - name: Unggah log probe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksu-probe-log-${{ github.run_number }}
+          path: |
+            out/ksu-probe.log
+          retention-days: 7
+          if-no-files-found: warn

@@ -31,6 +31,8 @@
 #   DEVICE       codename target             (default r8q)
 #   CLANG_DIR    bin/ toolchain clang        (default <tree>/tc/clang)
 #   JOBS         job make                    (default nproc)
+#   KSU_SOURCE   skernel | sukisu-nova       (default skernel)
+#   KSU_PROBE    =1 -> kompilasi drivers/kernelsu saja lalu berhenti (dev)
 #
 set -euo pipefail
 
@@ -471,6 +473,30 @@ check_effective
 # Salin .config final ke file sumber itu SEBELUM Image dikompilasi.
 make "${MAKE_ARGS[@]}" syncconfig >/dev/null
 cp -f "$OUT_DIR/.config" "$KERNEL_DIR/arch/arm64/configs/stock-defconfig"
+
+# ---------------------------------------------------- KSU_PROBE (dev saja)
+# Kompilasi HANYA direktori KernelSU, tanpa Image/dtb/dtbo. Dipakai untuk
+# iterasi backport (mis. SukiSU-Nova ke 4.19): satu build kernel penuh makan
+# ~40 menit, sedangkan probe ini beberapa menit dan error compile-nya identik
+# karena memakai flag MAKE_ARGS yang sama. Tidak pernah dipakai untuk rilis.
+if [ "${KSU_PROBE:-0}" = 1 ]; then
+  [ "$DO_KSU" = 1 ] || die "KSU_PROBE=1 butuh KernelSU (jangan pakai --no-ksu)"
+  [ -d "$KERNEL_DIR/drivers/kernelsu" ] || die "drivers/kernelsu tidak ada — probe butuh tree utuh"
+  say "KSU_PROBE=1 — kompilasi drivers/kernelsu saja (Image tidak dibangun)"
+  LOG="$OUT_DIR/ksu-probe.log"
+  set +e
+  make "${MAKE_ARGS[@]}" -j"$JOBS" drivers/kernelsu/ 2>&1 | tee "$LOG"
+  RC=${PIPESTATUS[0]}
+  set -e
+  echo "------------------------------------------------------------"
+  if [ "$RC" = 0 ]; then
+    ok "probe: drivers/kernelsu compile bersih"
+  else
+    warn "probe gagal (rc=$RC) — ringkasan error:"
+    grep -E "error:|fatal error:|No such file" "$LOG" | sed 's/^/    /' | sort -u | head -80 || true
+  fi
+  exit "$RC"
+fi
 
 # -------------------------------------------------------------------- build
 # Catatan urutan (diverifikasi dari log CI, bukan asumsi):

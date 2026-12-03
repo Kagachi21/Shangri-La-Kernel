@@ -22,6 +22,11 @@ on:
         description: "Sertakan KernelSU"
         type: boolean
         default: true
+      ksu_source:
+        description: "Sumber KernelSU (sukisu-nova masih eksperimental di 4.19)"
+        type: choice
+        options: ["skernel", "sukisu-nova"]
+        default: "skernel"
       susfs:
         description: "SUSFS (eksperimental; ABI v2 belum tersedia untuk 4.19)"
         type: boolean
@@ -62,6 +67,7 @@ env:
   OPT: ${{ inputs.opt || 'gaming' }}
   LOCALVER: ${{ inputs.localversion || ':ShangriLa' }}
   KSU: ${{ inputs.ksu || 'true' }}
+  KSU_SOURCE: ${{ inputs.ksu_source || 'skernel' }}
   SUSFS: ${{ inputs.susfs || 'false' }}
   GPU_OC: ${{ inputs.gpu_oc || 'false' }}
   GPU_UV: ${{ inputs.gpu_uv || 'false' }}

@@ -13,17 +13,27 @@
 #   dtb        : kona.dtb + kona-v2.dtb + kona-v2.1.dtb (3 varian SoC, urut)
 #
 # Pemakaian:
+#   ./toolkit/build.sh --variant stock      # varian STOCK  (default CI)
+#   ./toolkit/build.sh --variant tuned      # varian TUNED
 #   ./toolkit/build.sh                     # resep upstream + optimasi 'safe'
 #   ./toolkit/build.sh --opt gaming        # profil gaming (safe+extra+gaming)
 #   ./toolkit/build.sh --opt extra         # optimasi tambahan
 #   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
 #   ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS
 #   ./toolkit/build.sh --swappiness        # aktifkan patch swappiness=188 (default mati)
-#   ./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
-#   ./toolkit/build.sh --gpu-uv            # UV 2 corner OPP GPU (ekperimental)
+#   ./toolkit/build.sh --gpu-tuned         # GPU 670 MHz semua bin + UV 441 MHz
+#   ./toolkit/build.sh --gpu-oc            # OC GPU 840 di semua bin (ekperimental)
+#   ./toolkit/build.sh --gpu-uv            # UV titik beban rendah (ekperimental)
 #   ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
 #   ./toolkit/build.sh --no-ksu            # buang KernelSU
 #   DEVICE=r8q ./toolkit/build.sh -j8
+#
+# Varian:
+#   stock : OPT=safe, GPU apa adanya, tanpa pembuangan debug agresif.
+#           Paling dekat ke stock Samsung; hanya fitur wajib (SECCOMP,
+#           KALLSYMS_ALL, BBR, schedutil, zram lz4) + jaring panic reboot.
+#   tuned : OPT=gaming + GPU 670 MHz semua bin + UV 441 MHz + swappiness
+#           tetap 100 + vfs_cache_pressure 50 + buang debug/ftrace/debugfs.
 #
 # Env:
 #   KERNEL_DIR   source tree                 (default <repo>/kernel)
@@ -49,6 +59,7 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
 
 FRAGMENTS=()
 OPT="safe"
+VARIANT=""
 DO_KSU=1
 # SUSFS default OFF: sKernelSU v3.3.1+ memakai ABI SUSFS v2.x, sedangkan
 # patch 4.19 yang tersedia masih v1.5.5. Nyalakan dengan --susfs hanya
@@ -68,6 +79,11 @@ DO_SWAPPINESS=0
 DO_GPU_OC=0
 DO_GPU_UV=0
 DO_GPU_683=0
+# Varian GPU "tuned": puncak seragam 670 MHz + tegangan beban rendah LOW_SVS.
+# Ini BUKAN overclock ke 840 (lihat docstring gpu_oc.py: 840 di bin 1/2 adalah
+# frekuensi di luar batas yang diuji pabrik, dan itu sumber panas build tuned
+# yang lama).
+DO_GPU_TUNED=0
 # CFI dicoba sebagai fragment opt-in; GNU23 tidak — 4.19 tidak C23-clean.
 DO_CFI=0
 DO_SEC=1
@@ -116,9 +132,13 @@ while [ $# -gt 0 ]; do
     --gpu-oc)       DO_GPU_OC=1; shift ;;
     --gpu-683)      DO_GPU_683=1; shift ;;
     --gpu-uv)       DO_GPU_UV=1; shift ;;
-    # Satu tombol: OC + UV sekaligus dengan pasangan freq/corner yang sudah
-    # dihitung (lihat docstring gpu_oc.py). Ini pengganti --gpu-oc/--gpu-uv.
-    --gpu-tuned|--gpu-ocuv) DO_GPU_OC=1; DO_GPU_UV=1; shift ;;
+    # Satu tombol: puncak seragam 670 MHz + corner LOW_SVS di 441 MHz.
+    # Tidak ada 840 MHz di bin non-0 — itu yang bikin panas.
+    --gpu-tuned|--gpu-ocuv) DO_GPU_TUNED=1; shift ;;
+    # Varian siap pakai. Ini yang dipakai CI; tidak perlu hafal kombinasi flag.
+    #   stock = config aman + fitur wajib, GPU apa adanya, tanpa buang debug
+    #   tuned = stock + gaming (scheduler/I-O/zram/network) + GPU 670 + UV ringan
+    --variant)      VARIANT="$2"; shift 2 ;;
     --cfi)          DO_CFI=1; shift ;;
     --no-sec)       DO_SEC=0; shift ;;
     --clean)        DO_CLEAN=1; shift ;;
@@ -127,6 +147,19 @@ while [ $# -gt 0 ]; do
     *)              die "argumen tidak dikenal: $1" ;;
   esac
 done
+
+case "${VARIANT:-}" in
+  "") ;;
+  stock)
+    OPT="safe"
+    DO_GPU_TUNED=0; DO_GPU_OC=0; DO_GPU_UV=0; DO_GPU_683=0
+    ;;
+  tuned)
+    OPT="gaming"
+    DO_GPU_TUNED=1
+    ;;
+  *) die "--variant harus 'stock' atau 'tuned' (diberi: $VARIANT)" ;;
+esac
 
 case "$OPT" in
   off|safe|extra|gaming) ;;
@@ -276,6 +309,8 @@ apply_patches() {
     case "$b" in
       0100-mm-swappiness-188.patch)
         if [ "$DO_SWAPPINESS" != 1 ]; then say "lewati: $b (--no-swappiness)"; continue; fi ;;
+      0200-fs-dcache-vfs-cache-pressure-50.patch)
+        if [ "$OPT" != "gaming" ]; then say "lewati: $b (hanya profil gaming/tuned)"; continue; fi ;;
     esac
     say "apply patch: $b"
     patch -p1 -d "$KERNEL_DIR" --forward --no-backup-if-mismatch < "$p" >/dev/null \
@@ -288,21 +323,20 @@ apply_patches
 # Tuning GPU lewat device-tree (tidak lewat Kconfig). File yang sama dipakai
 # kona v2 dan v2.1 — dua varian SoC yang dipakai S20 FE Snapdragon. v1 memakai
 # tabel 480 MHz yang tidak punya OPP di atasnya, jadi sengaja tidak diubah.
-if [ "$DO_GPU_OC" = 1 ] || [ "$DO_GPU_UV" = 1 ] || [ "$DO_GPU_683" = 1 ]; then
+if [ "$DO_GPU_TUNED" = 1 ] || [ "$DO_GPU_OC" = 1 ] || [ "$DO_GPU_UV" = 1 ] || [ "$DO_GPU_683" = 1 ]; then
   GPU_DTSI="$KERNEL_DIR/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi"
   [ -f "$GPU_DTSI" ] || die "GPU dtsi tidak ada: $GPU_DTSI"
   GPU_FLAGS=()
-  # OC + UV bersama = mode "tuned": freq naik satu tingkat, tegangan mengikuti
-  # corner frekuensi lama. Satu jalur, satu set angka, tidak perlu dua build.
-  if [ "$DO_GPU_OC" = 1 ] && [ "$DO_GPU_UV" = 1 ] && [ "$DO_GPU_683" = 0 ]; then
-    GPU_FLAGS+=(--tuned)
-  else
-    [ "$DO_GPU_OC" = 1 ] && GPU_FLAGS+=(--oc)
-    [ "$DO_GPU_683" = 1 ] && GPU_FLAGS+=(--gpu-683)
-    [ "$DO_GPU_UV" = 1 ] && GPU_FLAGS+=(--uv)
-  fi
+  # "tuned" = satu set angka: puncak 670 MHz untuk semua bin non-0 + corner
+  # LOW_SVS di 441 MHz. Tegangan di 670/840 TIDAK diturunkan: tabel OPP
+  # dipakai bersama semua speed-bin, jadi menurunkan corner di sana berarti
+  # meng-undervolt bin 0 juga di titik beban penuh.
+  [ "$DO_GPU_TUNED" = 1 ] && GPU_FLAGS+=(--tuned --uv)
+  [ "$DO_GPU_OC" = 1 ] && GPU_FLAGS+=(--oc)
+  [ "$DO_GPU_683" = 1 ] && GPU_FLAGS+=(--gpu-683)
+  [ "$DO_GPU_UV" = 1 ] && GPU_FLAGS+=(--uv)
   say "tuning GPU device-tree (${GPU_FLAGS[*]})"
-  warn "OC/UV belum di-boot-test — flash boot.img lama untuk rollback"
+  warn "tuning GPU belum di-boot-test — flash boot.img lama untuk rollback"
   [ "$DO_GPU_683" = 1 ] && warn "683 MHz TIDAK ada di source/tree mana pun: build-test saja, tidak ada bukti PLL mendukungnya"
   "$PY" "$HERE/lib/gpu_oc.py" "$GPU_DTSI" "${GPU_FLAGS[@]}" \
     || die "tuning GPU gagal"

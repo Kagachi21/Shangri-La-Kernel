@@ -13,7 +13,7 @@
 # CONFIG_SCHEDSTATS is not set
 
 # 2. Debug info.
-#    CONFIG_DEBUG_INFO=y di defconfig HEAD. Tidak masuk ke Image (jadi tidak
+#    DEBUG_INFO nyala di defconfig HEAD. Tidak masuk ke Image (jadi tidak
 #    mempengaruhi ukuran kernel yang di-flash), TAPI membuat vmlinux puluhan GB
 #    dan build 2-3x lebih lama. Untuk CI, ini pemborosan besar.
 # CONFIG_DEBUG_INFO is not set

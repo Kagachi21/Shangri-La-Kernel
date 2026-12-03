@@ -83,8 +83,26 @@ CONFIG_NET_SCH_CAKE=y
 # CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
 # CONFIG_SLUB_DEBUG is not set
 
+# Ftrace: framework tracing + tracer default.
+# FTRACE sendiri `default y if DEBUG_KERNEL`; karena DEBUG_KERNEL dimatikan di
+# atas, biasanya sudah ikut mati. Baris ini pagar supaya tidak balik hidup
+# kalau suatu saat DEBUG_KERNEL dinyalakan lagi. Kalau kamu butuh systrace /
+# trace-cmd, hapus dua baris pertama di bawah.
+# CONFIG_FTRACE is not set
+# CONFIG_ENABLE_DEFAULT_TRACERS is not set
+# QCOM_RTB = register trace buffer Qualcomm, hanya untuk debug SoC.
+# CONFIG_QCOM_RTB is not set
+# DEBUG_FS: /sys/kernel/debug. Node debugfs sendiri murah, tapi
+#   (a) banyak driver hanya mengalokasikan buffer statistik kalau DEBUG_FS on,
+#   (b) mengurangi permukaan serangan /sys yang bisa ditulis root.
+# CATATAN RISIKO: ini satu-satunya baris di file ini yang bisa menggagalkan
+# *build* (driver yang memakai debugfs tanpa stub). Kalau build tuned gagal di
+# debugfs, hapus baris ini — varian stock tidak terpengaruh karena blok ini
+# hanya ada di profil gaming.
+# CONFIG_DEBUG_FS is not set
+
 # ---------------------------------------------------------------- Oops handling
-# Config bawaan: CONFIG_PANIC_ON_OOPS=y + CONFIG_PANIC_TIMEOUT=-1.
+# Config bawaan: PANIC_ON_OOPS nyala + PANIC_TIMEOUT -1.
 # Kombinasi itu berarti: satu oops/WARN di driver mana pun -> panic -> dan
 # karena timeout -1, device TIDAK pernah reboot sendiri. Layar berhenti di logo,
 # tidak bisa disentuh, harus force-reboot. Itu persis gejala "hang".

@@ -18,25 +18,33 @@ Bukti dari tree ini (bukan asumsi):
      Jadi 278 = NOM+22 dan 262 = NOM+6 — keduanya corner sah.
 
 KEBIJAKAN (sengaja konservatif):
-  --oc : tiap bin naik SATU tingkat, bin 0 sudah maksimal tidak diubah.
-         bin 1/2/4: 670 -> 840, bin 3: 525 -> 670. Tegangan tidak disentuh.
-  --uv : 840 MHz 278 -> 262 (corner 670 MHz), 670 MHz 262 -> 230
-         (corner 587 MHz). Dua OPP teratas saja; yang lain tidak diubah.
-  --tuned : OC frekuensi dengan TEGANGAN STOCK untuk frekuensi tujuan.
-         bin 1/2/4 : 670 -> 840, dan 840 memakai corner 278 yang memang sudah
-                     ditetapkan tabel untuk 840 MHz
-         bin 3     : 525 -> 670, dan 670 memakai corner 262 yang memang sudah
-                     ditetapkan tabel untuk 670 MHz
-         Jadi tidak ada undervolt sama sekali: setiap frekuensi berjalan pada
-         corner yang ditulis driver untuk frekuensi itu.
+  --tuned : semua bin non-0 dipuncakkan di 670 MHz.
+            bin 1/2/4 : 670 -> 670 (tidak berubah, memang sudah 670)
+            bin 3     : 525 -> 670
+            670 MHz memakai corner 262. Corner itu SUDAH ditetapkan tabel
+            untuk 670 MHz dan sudah dipakai SEMUA bin di stock, jadi ini bukan
+            undervolt dan bukan frekuensi yang belum pernah divalidasi.
+  --uv : hanya titik beban rendah. 441.6 MHz 80 -> 64 (LOW_SVS_L1 -> LOW_SVS).
+         Dua OPP teratas TIDAK disentuh.
+  --oc : tiap bin naik ke 840 MHz. TIDAK dipakai varian tuned, lihat bawah.
+  --gpu-683 : tambah OPP 683 MHz (eksperimen, tidak ada bukti PLL).
 
-         KOREKSI PENTING dari versi sebelumnya: dulu --tuned menurunkan OPP
-         840 MHz dari 278 ke 262 dengan alasan "bin 0 tidak di-UV". Itu salah.
-         Tabel OPP dipakai bersama oleh SEMUA speed-bin — bin 0 juga berjalan
-         di 840 MHz. Menurunkan corner 840 ke 262 berarti menurunkan tegangan
-         bin 0 juga, di OPP dengan beban paling tinggi. Itu undervolt pada
-         titik paling rawan, dan sudah dibuang dari --tuned. Yang masih mau
-         undervolt bisa memakai --uv secara terpisah.
+MENGAPA --tuned TIDAK LAGI 840 MHz (perubahan penting):
+  Versi sebelumnya memaksa bin 1/2/4 ke 840 MHz. Tabel OPP dipakai bersama,
+  jadi bin 1/2/4 ikut berjalan di 840 MHz pada corner 278. Masalahnya: 840 MHz
+  pada corner 278 adalah titik yang hanya dijamin untuk bin 0 — speed-bin ada
+  justru karena silikon di bawah bin 0 dibatasi di bawah 840. Menjalankan bin 1
+  dan bin 2 di 840/NOM berarti (a) frekuensi di luar batas yang diuji pabrik,
+  dan (b) daya tertinggi di tabel, terus-menerus.
+  Itu sumber panas dan instabilitas yang paling jelas di build tuned lama.
+  Sekarang tuned memakai 670 MHz: puncak yang sama untuk semua bin, di corner
+  yang memang sudah dipakai stock untuk frekuensi itu.
+
+  Konsekuensinya tuned hanya mengubah bin 3 (525 -> 670). Itu memang benar:
+  tabel GPU stock perangkat ini sudah mendekati optimal, dan nilai tambah
+  varian tuned ada di scheduler/I-O/zram, bukan di angka MHz.
+
+  Untuk yang tetap mau 840 di semua bin, pakai --oc secara eksplisit.
 
 Semua default MATI. Ini perubahan device-tree, jadi selalu ada risiko
 stabilitas per unit — speed-bin ada karena silikon memang diuji dan dibatasi.
@@ -46,18 +54,27 @@ flash ulang backup boot/dtbo/vbmeta lama (zip ini menimpa ketiganya).
 Pemakaian:
   python3 gpu_oc.py <kona-v2-gpu.dtsi> --tuned --dry-run
   python3 gpu_oc.py <kona-v2-gpu.dtsi> --tuned
-  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc --uv      # OC + UV (lebih agresif)
+  python3 gpu_oc.py <kona-v2-gpu.dtsi> --oc        # 840 di semua bin
 """
 
 import re
 import sys
 
-# bin -> frekuensi puncak tujuan (Hz)
+# bin -> frekuensi puncak tujuan (Hz) untuk --oc (agresif, 840 semua bin).
 DEFAULT_OC_TARGETS = {
     1: 840000000,
     2: 840000000,
     3: 670000000,
     4: 840000000,
+}
+
+# --tuned: puncak seragam 670 MHz. Tidak menyentuh tegangan sama sekali —
+# 670 MHz sudah punya corner 262 di tabel stock dan sudah dipakai semua bin.
+DEFAULT_TUNED_TARGETS = {
+    1: 670000000,
+    2: 670000000,
+    3: 670000000,
+    4: 670000000,
 }
 
 # Eksperimen: 683 MHz pada corner NOM-ish (262). TIDAK ada entri 683 MHz di
@@ -75,10 +92,12 @@ OPP_683 = """		opp-683000000 {
 
 """
 
-# OPP (Hz) -> corner tegangan tujuan
+# --uv: HANYA titik beban rendah. 441.6 MHz turun dari 80 (LOW_SVS_L1) ke
+# 64 (LOW_SVS). 400/305 MHz sudah di 16 (RETENTION) — level terendah yang
+# dikenal RPMh, tidak bisa turun lagi. 670/840 sengaja TIDAK di-UV: itu titik
+# beban penuh, dan menurunkannya di tabel bersama berarti meng-UV semua bin.
 DEFAULT_UV_TARGETS = {
-    840000000: 262,
-    670000000: 230,
+    441600000: 64,
 }
 
 
@@ -168,17 +187,16 @@ def main(argv):
         print(__doc__)
         return 1
     path = argv[1]
-    # --tuned = OC frekuensi dengan tegangan stock untuk frekuensi tujuan.
-    # TIDAK menurunkan corner OPP (lihat catatan "KOREKSI PENTING" di docstring:
-    # OPP 840 dipakai bersama semua bin, jadi menurunkannya = undervolt bin 0).
+    # --tuned = puncak seragam 670 MHz, tegangan stock, tanpa OPP baru.
+    # Lihat "MENGAPA --tuned TIDAK LAGI 840 MHz" di docstring.
     tuned = "--tuned" in argv or "--ocuv" in argv
-    do_oc = "--oc" in argv or tuned or ("--dry-run" in argv and "--gpu-683" not in argv)
+    do_oc = "--oc" in argv
     do_683 = "--gpu-683" in argv
     do_uv = "--uv" in argv
-    if do_oc and do_683:
+    if (do_oc or tuned) and do_683:
         print("gpu_oc: --oc/--tuned dan --gpu-683 tidak bisa bersamaan")
         return 1
-    if not (do_oc or do_683 or do_uv):
+    if not (do_oc or tuned or do_683 or do_uv):
         print("gpu_oc: beri --tuned / --oc / --uv / --gpu-683")
         return 1
     dry = "--dry-run" in argv
@@ -188,6 +206,9 @@ def main(argv):
 
     new = text
     changes = []
+    if tuned:
+        new, c = tune_freq(new, DEFAULT_TUNED_TARGETS)
+        changes += c
     if do_oc:
         new, c = tune_freq(new, DEFAULT_OC_TARGETS)
         changes += c

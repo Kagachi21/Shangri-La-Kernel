@@ -1,0 +1,37 @@
+From: Shangri-La Kernel toolkit
+Subject: [PATCH] fs: dcache: default vfs_cache_pressure 50 (profil tuned)
+
+vfs_cache_pressure mengatur seberapa agresif kernel membuang dentry/inode
+dari cache. Nilai 100 = netral (reclaim slab dan page cache seimbang).
+Nilai 50 = kernel mempertahankan dentry/inode dua kali lebih lama.
+
+Kenapa diturunkan di ponsel:
+  - Pembukaan file di Android didominasi path lookup berulang ke direktori
+    yang sama (/data/data/<pkg>, /data/app/<pkg>-<hash>, /system/...).
+    Membuang dentry berarti path walk harus mengulang dari root dan menyentuh
+    storage (UFS) lagi — latensi yang terasa sebagai "aplikasi lemot dibuka".
+  - Page cache file besar (aset game) tetap direclaim lewat jalur anon/file
+    biasa; yang dipertahankan di sini hanya metadata dentry/inode yang
+    ukurannya kecil (ratusan MB di skenario terburuk, biasanya jauh kurang).
+  - Biaya menyimpannya nyaris nol saat idle: tidak ada kthread yang berjalan,
+    hanya entri di slab yang tidak dibuang.
+
+Kenapa TIDAK lebih rendah dari 50:
+  Di bawah ~50 kernel mulai menahan dentry negatif dan inode yang sudah mati
+  sampai slab menekan page cache — di perangkat dengan RAM 6-8 GB itu bisa
+  memunculkan stall kshrinkd saat memori menipis.
+
+Patch ini hanya di-apply pada varian tuned. Varian stock memakai nilai
+bawaan 100.
+
+--- a/fs/dcache.c
++++ b/fs/dcache.c
+@@ -70,7 +70,7 @@
+  * If no ancestor relationship:
+  * arbitrary, since it's serialized on rename_lock
+  */
+-int sysctl_vfs_cache_pressure __read_mostly = 100;
++int sysctl_vfs_cache_pressure __read_mostly = 50;
+ EXPORT_SYMBOL_GPL(sysctl_vfs_cache_pressure);
+ 
+ __cacheline_aligned_in_smp DEFINE_SEQLOCK(rename_lock);

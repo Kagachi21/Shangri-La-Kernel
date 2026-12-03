@@ -67,10 +67,18 @@ FORBIDDEN = [
     'CONFIG_BLK_WBT_MQ',
     'CONFIG_ZRAM_DEF_COMP_ZSTD',
     'CONFIG_HZ_250',
+    # KSM memindai seluruh anon memory terus-menerus (ksmd) untuk dedup.
+    # Di ponsel hasil dedup-nya kecil, biaya pemindaiannya konstan -> panas
+    # saat layar diam.
+    'CONFIG_KSM',
 ]
 
-# Harus menyala: HZ Samsung untuk tree ini.
-EXPECT_ON = ['CONFIG_HZ_300']
+# Harus menyala.
+EXPECT_ON = ['CONFIG_HZ_300', 'CONFIG_ZRAM_DEF_COMP_LZ4']
+
+# Harus bernilai tertentu (bukan sekadar y/n).
+#   PANIC_TIMEOUT=5  config bawaan -1 -> panic membekukan device selamanya.
+EXPECT_VAL = {'CONFIG_PANIC_TIMEOUT': '5'}
 
 # Nama grup pwrlevels di kona-v2-gpu.dtsi -> speed-bin. Urutan tabel di dtsi
 # tidak sama dengan urutan bin; pemetaan ini yang dipakai driver.
@@ -82,16 +90,23 @@ GROUP_TO_BIN = {
     'qcom,gpu-pwrlevels-4': 4,
 }
 
-# Nilai acuan. Bin 0 selalu puncak tabel dan tidak di-UV.
+# Nilai acuan. Bin 0 selalu puncak tabel dan tidak diubah.
+#
+# TUNED tidak lagi 840 di semua bin. 840 pada corner 278 hanya dijamin untuk
+# bin 0 — speed-bin ada justru karena silikon di bawah bin 0 dibatasi. Memaksa
+# bin 1/2/4 ke 840/NOM = frekuensi di luar batas uji pabrik + daya tertinggi
+# di tabel, terus-menerus. Itu sumber panas build tuned lama.
+# Tuned sekarang: puncak seragam 670 MHz, corner 262 yang memang sudah dipakai
+# stock untuk 670 MHz.
 STOCK = {0: 840, 1: 670, 2: 670, 3: 525, 4: 670}
-TUNED = {0: 840, 1: 840, 2: 840, 3: 670, 4: 840}
+TUNED = {0: 840, 1: 670, 2: 670, 3: 670, 4: 670}
 
-# Corner RPMh acuan. `--tuned` sekarang HANYA menaikkan frekuensi; tegangan
-# setiap frekuensi tetap corner yang ditulis driver untuk frekuensi itu.
-# Sebelumnya --tuned menurunkan OPP 840 ke 262, dan itu keliru: tabel OPP
-# dipakai bersama semua speed-bin, jadi bin 0 (yang memang 840 MHz) ikut
-# ter-undervolt di OPP paling berat. Kedua mode sekarang harus corner stock.
+# Corner RPMh acuan. Varian tuned hanya menurunkan corner titik BEBAN RENDAH
+# (441.6 MHz 80 -> 64); 670/840 tetap corner stock. Tabel OPP dipakai bersama
+# semua speed-bin, jadi menurunkan corner di 670/840 berarti meng-undervolt
+# bin 0 juga di titik beban penuh.
 STOCK_OPP = {840: 278, 670: 262}
+TUNED_OPP = {840: 278, 670: 262, 441: 64}
 
 
 def walk_fdt(data, base):
@@ -171,6 +186,10 @@ def check_config(cfg_text):
     for sym in EXPECT_ON:
         if d.get(sym) != 'y':
             bad.append((sym, 'y', d.get(sym, 'n')))
+    for sym, want in EXPECT_VAL.items():
+        got = d.get(sym, 'n')
+        if got != want:
+            bad.append((sym, want, got))
     for sym in FORBIDDEN:
         if d.get(sym) == 'y':
             bad.append((sym, 'n', 'y'))
@@ -209,6 +228,9 @@ def main(argv):
         print('  %s %s' % ('OK  ' if _d.get(sym) == 'y' else 'FAIL', sym))
     for sym in EXPECT_ON:
         print('  %s %s (harus nyala)' % ('OK  ' if _d.get(sym) == 'y' else 'FAIL', sym))
+    for sym, want in EXPECT_VAL.items():
+        got = _d.get(sym, 'n')
+        print('  %s %s=%s (harus %s)' % ('OK  ' if got == want else 'FAIL', sym, got, want))
     for sym in FORBIDDEN:
         print('  %s %s (harus mati)' % ('OK  ' if _d.get(sym) != 'y' else 'FAIL', sym))
     for sym, want, got in bad:
@@ -233,11 +255,12 @@ def main(argv):
         if t['opp']:
             print('    OPP corner: %s' % ', '.join(
                 '%d MHz=%d' % (k, v) for k, v in sorted(t['opp'].items())))
-            for hz, want in STOCK_OPP.items():
+            ref_opp = TUNED_OPP if a.expect_tuned else STOCK_OPP
+            for hz, want in ref_opp.items():
                 got = t['opp'].get(hz)
                 mark = 'OK  ' if got == want else 'FAIL'
-                print('    %s corner %d MHz: %s (acuan stock %s — jangan di-UV)'
-                      % (mark, hz, got, want))
+                print('    %s corner %d MHz: %s (acuan %s %s)'
+                      % (mark, hz, got, 'tuned' if a.expect_tuned else 'stock', want))
                 if got != want:
                     fail += 1
 

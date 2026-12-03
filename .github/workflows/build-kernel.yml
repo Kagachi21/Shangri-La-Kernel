@@ -11,10 +11,15 @@ on:
         default: "r8q"
         required: true
       opt:
-        description: "Level optimasi"
+        description: "Level optimasi (dipakai kalau variant=custom)"
         type: choice
         options: ["gaming", "safe", "extra", "off"]
         default: "gaming"
+      variant:
+        description: "Varian: both = stock + tuned sekaligus"
+        type: choice
+        options: ["both", "stock", "tuned"]
+        default: "both"
       localversion:
         description: "Suffix versi, mis. :ShangriLa-Ctarnidd"
         default: ":ShangriLa-Ctarnidd"
@@ -23,20 +28,20 @@ on:
         type: boolean
         default: true
       ksu_source:
-        description: "Sumber KernelSU (sukisu-nova masih eksperimental di 4.19)"
+        description: "Sumber KernelSU"
         type: choice
         options: ["skernel", "sukisu-nova"]
-        default: "skernel"
+        default: "sukisu-nova"
       susfs:
-        description: "SUSFS (eksperimental; ABI v2 belum tersedia untuk 4.19)"
+        description: "SUSFS (eksperimental; butuh ksu_source=skernel)"
         type: boolean
         default: false
       gpu_tuned:
-        description: "GPU tuned: OC + UV dalam satu set angka (eksperimental, belum boot-test)"
+        description: "GPU tuned: 670 MHz semua bin + UV 441 MHz"
         type: boolean
         default: false
       gpu_683:
-        description: "GPU 683 MHz di OPP NOM (eksperimental, tidak ada bukti PLL mendukung)"
+        description: "GPU 683 MHz (eksperimental, tidak ada bukti PLL mendukung)"
         type: boolean
         default: false
       cfi:
@@ -51,9 +56,9 @@ on:
       - ".github/workflows/build-kernel.yml"
 
 concurrency:
-  # Varian berbeda (OC / UV / CFI) tidak boleh saling membatalkan; yang
-  # dibatalkan hanya run dengan konfigurasi identik di branch yang sama.
-  group: build-${{ github.ref }}-${{ inputs.opt || 'gaming' }}-${{ inputs.gpu_tuned || 'false' }}-${{ inputs.gpu_683 || 'false' }}-${{ inputs.cfi || 'false' }}
+  # Varian berbeda tidak boleh saling membatalkan; yang dibatalkan hanya run
+  # dengan konfigurasi identik di branch yang sama.
+  group: build-${{ github.ref }}-${{ inputs.variant || 'both' }}-${{ inputs.opt || 'gaming' }}-${{ inputs.gpu_683 || 'false' }}-${{ inputs.cfi || 'false' }}
   cancel-in-progress: true
 
 env:
@@ -67,15 +72,36 @@ env:
   KERNEL_TITLE: "Shangri-La Ctarnidd of the Abyss"
   LOCALVER: ${{ inputs.localversion || ':ShangriLa-Ctarnidd' }}
   KSU: ${{ inputs.ksu || 'true' }}
-  KSU_SOURCE: ${{ inputs.ksu_source || 'skernel' }}
+  KSU_SOURCE: ${{ inputs.ksu_source || 'sukisu-nova' }}
   SUSFS: ${{ inputs.susfs || 'false' }}
   GPU_TUNED: ${{ inputs.gpu_tuned || 'false' }}
   GPU_683: ${{ inputs.gpu_683 || 'false' }}
   CFI: ${{ inputs.cfi || 'false' }}
 
 jobs:
+  # Matriks varian. Dihitung di job terpisah karena `strategy.matrix` tidak
+  # bisa memakai ekspresi kondisional langsung.
+  plan:
+    name: rencana varian
+    runs-on: ubuntu-24.04
+    outputs:
+      variants: ${{ steps.set.outputs.variants }}
+    steps:
+      - id: set
+        run: |
+          case "${{ inputs.variant || 'both' }}" in
+            stock) echo 'variants=["stock"]' >> "$GITHUB_OUTPUT" ;;
+            tuned) echo 'variants=["tuned"]' >> "$GITHUB_OUTPUT" ;;
+            *)     echo 'variants=["stock","tuned"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
   build:
-    name: build ${{ inputs.device || 'r8q' }}
+    name: build ${{ matrix.variant }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
     # WAJIB 24.04: Neutron clang butuh glibc >= 2.38 (22.04 hanya punya 2.35).
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -87,10 +113,11 @@ jobs:
       - name: Ringkasan parameter
         run: |
           echo "device      : $DEVICE"
-          echo "optimasi    : $OPT"
+          echo "varian      : ${{ matrix.variant }}"
+          echo "optimasi    : $OPT (ditimpa oleh --variant)"
           echo "localversion: $LOCALVER"
-          echo "kernelSU    : $KSU"
-          echo "GPU tuned   : $GPU_TUNED (OC+UV)"
+          echo "KernelSU    : $KSU ($KSU_SOURCE)"
+          echo "SUSFS       : $SUSFS"
           echo "kernel repo : $KERNEL_REPO ($KERNEL_BRANCH)"
 
       - name: Pasang dependensi
@@ -111,7 +138,6 @@ jobs:
           echo "commit: $(git -C kernel rev-parse --short HEAD)"
 
       # Toolchain Neutron ~78 MB; cache supaya build berikutnya tidak unduh ulang.
-      # Key memakai tag rilis, bukan "v1" — kalau rilis di-pin berganti, key ikut ganti.
       - name: Cache Neutron clang
         id: tc
         uses: actions/cache@v4
@@ -121,10 +147,8 @@ jobs:
           restore-keys: |
             neutron-clang-
 
-      # ccache memakai compiler_check=content: objek yang sama di tree yang sama
-      # tidak dikompilasi ulang antar-run. Key memuat commit kernel supaya cache
-      # tidak tercampur antar-versi source. Ini optimasi *waktu build* saja —
-      # tidak mengubah satu byte pun isi kernel.
+      # ccache: objek identik tidak dikompilasi ulang antar-run. Varian stock
+      # dan tuned berbagi ~95% objek, jadi varian kedua hampir gratis.
       - name: Cache ccache
         uses: actions/cache@v4
         with:
@@ -136,30 +160,23 @@ jobs:
 
       - name: Build
         env:
-          # Source 2,4 GB tidak di-commit; runner clone ke kernel/. Lokal
-          # memakai tree di root repo (default build.sh).
           KERNEL_DIR: kernel
           CLANG_DIR: /home/runner/tc/clang
-          # Tanpa token, api.github.com dibatasi 60 req/jam per IP dan runner
-          # bersama sering kena 403 saat mencari rilis Neutron terbaru.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           export CCACHE_DIR="$HOME/.ccache"
           export CCACHE_COMPILERCHECK=content
-          export CCACHE_MAXSIZE=2G
+          export CCACHE_MAXSIZE=4G
           export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
-          # Path cache lama menunjuk /home/runner/work/... yang sama antar-run,
-          # tapi hash_source_code_file=content membuat ini aman.
           ccache -z >/dev/null 2>&1 || true
 
-          args=(--device "$DEVICE" --opt "$OPT")
+          args=(--device "$DEVICE" --variant "${{ matrix.variant }}")
           [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")
           [ "$KSU" != "true" ] && args+=(--no-ksu)
           [ "$SUSFS" != "true" ] && args+=(--no-susfs)
-          [ "$GPU_TUNED" = "true" ] && args+=(--gpu-tuned)
           [ "$GPU_683" = "true" ] && args+=(--gpu-683)
           [ "$CFI" = "true" ] && args+=(--cfi)
-          USE_CCACHE=1 bash toolkit/build.sh "${args[@]}"
+          KSU_SOURCE="$KSU_SOURCE" USE_CCACHE=1 bash toolkit/build.sh "${args[@]}"
 
           echo "--- ccache ---"
           ccache -s 2>/dev/null | sed -n '1,12p' || true
@@ -175,13 +192,13 @@ jobs:
           bash toolkit/package.sh \
             --dtb auto \
             --device "r8q" \
-            --label "$KERNEL_TITLE r8q ($OPT)" \
-            --out "dist/kernel-$DEVICE-${{ github.run_number }}.zip"
+            --label "$KERNEL_TITLE r8q (${{ matrix.variant }})" \
+            --out "dist/kernel-$DEVICE-${{ matrix.variant }}-${{ github.run_number }}.zip"
 
       - name: Unggah artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Shangri-La-Ctarnidd-${{ inputs.device || 'r8q' }}-${{ github.run_number }}
+          name: Shangri-La-${{ matrix.variant }}-${{ inputs.device || 'r8q' }}-${{ github.run_number }}
           path: dist/*.zip
           retention-days: 30
           if-no-files-found: error
@@ -189,16 +206,15 @@ jobs:
       - name: Ringkasan
         run: |
           {
-            echo "### $KERNEL_TITLE — $DEVICE siap"
+            echo "### $KERNEL_TITLE — $DEVICE / ${{ matrix.variant }} siap"
             echo ""
             echo "| item | nilai |"
             echo "|---|---|"
             echo "| commit kernel | \`$(git -C kernel rev-parse --short HEAD)\` |"
-            echo "| optimasi | \`$OPT\` |"
-            echo "| KernelSU | \`$KSU\` |"
+            echo "| varian | \`${{ matrix.variant }}\` |"
+            echo "| KernelSU | \`$KSU\` (\`$KSU_SOURCE\`) |"
             echo "| SUSFS | \`$SUSFS\` |"
-            echo "| GPU tuned / 683MHz | \`$GPU_TUNED\` / \`$GPU_683\` |"
-            echo "| CFI | \`$CFI\` |"
+            echo "| GPU 683 / CFI | \`$GPU_683\` / \`$CFI\` |"
             echo "| device | \`r8q\` (SM-G781B, SM8250 kona) |"
             echo "| ukuran zip | $(du -h dist/*.zip | cut -f1) |"
             echo "| sha256 | \`$(sha256sum dist/*.zip | cut -d' ' -f1)\` |"

@@ -27,7 +27,7 @@ CONFIG_TCP_CONG_BBR=y
 CONFIG_NET_SCHED=y
 CONFIG_NET_SCH_FQ=y
 CONFIG_NET_SCH_FQ_CODEL=y
-# CONFIG_DEFAULT_TCP_CONG="bbr" SAJA TIDAK CUKUP.
+# Menulis DEFAULT_TCP_CONG="bbr" SAJA TIDAK CUKUP.
 # Di net/ipv4/Kconfig, DEFAULT_TCP_CONG adalah string TURUNAN dari choice
 # DEFAULT_BIC / DEFAULT_CUBIC / ... / DEFAULT_BBR. olddefconfig akan mengisi
 # ulang string itu dari choice (di tree ini hasilnya "westwood") dan menimpa
@@ -44,13 +44,69 @@ CONFIG_DEFAULT_TCP_CONG="bbr"
 CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 # CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE is not set
 
-# 5. ZRAM: BIARKAN default tree (lzo-rle).
+# 5. ZRAM: lz4 sebagai kompresor default.
 #    Versi sebelumnya di sini memaksa ZRAM_DEF_COMP_ZSTD=y dengan alasan rasio.
 #    Itu keliru untuk zram yang dipakai terus-menerus: zstd punya CPU cost
 #    paling tinggi dari semua backend, dan biayanya dibayar sepanjang waktu —
 #    bukan sekali saat menulis. Bersama swappiness tinggi hasilnya kernel yang
 #    mengompres terus di latar belakang: panas saat idle + stutter.
-#    Backend zstd tetap tersedia (ZRAM_BACKEND_ZSTD=y dari defconfig Samsung),
-#    jadi masih bisa dipilih lewat /sys/block/zram0/comp_algorithm.
-# CONFIG_ZRAM_DEF_COMP_ZSTD is not set
-# CONFIG_ZRAM_DEF_COMP_LZORLE=y
+#
+#    Sekarang dipilih LZ4, bukan lzo-rle:
+#      - lz4 adalah backend tercepat yang tersedia (decompress ~2x lzo-rle),
+#        jadi halaman yang di-swap-in kembali terasa jauh lebih responsif;
+#      - rasio lz4 sedikit di bawah lzo-rle, tapi zram di sini berukuran besar
+#        (userspace memakai 2-4 GB), jadi rasio bukan faktor penentu;
+#      - biaya CPU per halaman paling murah = paling sedikit panas.
+#    ZRAM_DEF_COMP adalah `choice`, jadi cukup satu simbol =y; olddefconfig
+#    yang membuang pilihan lain. Backend lzo-rle/zstd tetap TERSEDIA
+#    (ZRAM_BACKEND_LZO/ZSTD=y dari defconfig Samsung) dan masih bisa dipilih
+#    runtime lewat /sys/block/zram0/comp_algorithm.
+CONFIG_ZRAM_DEF_COMP_LZ4=y
+# ZRAM_WRITEBACK: izinkan zram membuang halaman idle ke backing device.
+# Tanpa ini zram hanya bisa menampung sampai penuh. Butuh backend swap file
+# yang disiapkan userspace; kalau tidak ada, opsi ini tidak dipakai sama sekali
+# (nol ongkos saat idle).
+CONFIG_ZRAM_WRITEBACK=y
+# Algoritma kripto/kompresi yang dipakai zram + swap. LZ4/LZ4HC/ZSTD harus
+# built-in: zram memilih kompresor saat modul zram diinisialisasi, dan kalau
+# algoritmanya berupa modul, inisialisasi zram bisa jatuh ke lzo diam-diam.
+CONFIG_CRYPTO_LZ4=y
+CONFIG_CRYPTO_LZ4HC=y
+CONFIG_CRYPTO_ZSTD=y
+
+# 6. KSM mati.
+#    KSM memindai seluruh anon memory terus-menerus (kthread ksmd) untuk
+#    mencari halaman identik. Di ponsel, hasil dedup-nya kecil sementara
+#    biaya pemindaiannya konstan — itu tepat jenis beban yang bikin panas saat
+#    layar diam. Default Kconfig sudah n, baris ini pagar eksplisit.
+# CONFIG_KSM is not set
+
+# 7. blk debugfs mati.
+#    Hanya mengekspos statistik antrean blok untuk debugging. Tidak dipakai
+#    produksi.
+# CONFIG_BLK_DEBUG_FS is not set
+
+# 8. OverlayFS + SELinux develop.
+#    OVERLAY_FS dipakai modul KernelSU (mount overlay untuk systemless) dan
+#    sudah y di defconfig Samsung — diulang di sini supaya kalau base config
+#    berubah, fitur ini tidak hilang diam-diam.
+#    SECURITY_SELINUX_DEVELOP mengizinkan setenforce 0/1 dari userspace.
+#    Tanpa itu, permissive hanya bisa lewat cmdline. Enforcing tetap default.
+CONFIG_OVERLAY_FS=y
+CONFIG_SECURITY_SELINUX_DEVELOP=y
+
+# 9. Governor performance tetap dibangun.
+#    BUKAN default (default tetap schedutil, lihat blok 4), tapi harus ada di
+#    kernel: banyak profil gaming/thermal userspace memanggilnya lewat sysfs.
+#    Kalau simbol ini hilang, penulisan ke scaling_governor gagal dan profil
+#    itu diam-diam tidak berlaku.
+CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
+
+# 10. Jaring pengaman panic.
+#     Config bawaan: PANIC_TIMEOUT=-1. Artinya SETIAP panic membekukan device
+#     selamanya — layar diam, tidak bisa disentuh, harus force-reboot. Itu
+#     persis gejala "hang" yang paling sering dilaporkan.
+#     Dengan 5 detik, panic tetap tercatat (pstore/ramoops) tapi device
+#     reboot sendiri dan kembali normal. Oops/WARN tidak lagi memicu panic
+#     sama sekali karena PANIC_ON_OOPS dimatikan di optimize-gaming.
+CONFIG_PANIC_TIMEOUT=5

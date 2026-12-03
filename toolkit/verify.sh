@@ -61,7 +61,10 @@ echo
 echo "${CYN}== opsi tuning (informasi) ==${RST}"
 for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG KSU_SUSFS \
          CPU_BOOST CPU_EVENT_BOOST IOSCHED_BFQ ZRAM_DEF_COMP_ZSTD NET_SCH_CAKE \
-         UCLAMP_TASK UCLAMP_TASK_GROUP UCLAMP_BUCKETS_COUNT LRU_GEN LRU_GEN_ENABLED SCHED_CASS; do
+         UCLAMP_TASK UCLAMP_TASK_GROUP UCLAMP_BUCKETS_COUNT LRU_GEN LRU_GEN_ENABLED SCHED_CASS \
+         ZRAM_DEF_COMP_LZ4 ZRAM_WRITEBACK CRYPTO_LZ4 CRYPTO_ZSTD KSM BLK_DEBUG_FS \
+         PANIC_TIMEOUT PANIC_ON_OOPS FTRACE QCOM_RTB DEBUG_FS SECURITY_SELINUX_DEVELOP \
+         OVERLAY_FS CPU_FREQ_GOV_PERFORMANCE SECURITY_SELINUX; do
   line="$("$PY" "$HERE/lib/extract.py" check "$CFG" "$k" 2>/dev/null | head -1 | sed 's/^ *//')" || true
   # 'if' bukan '&&' — dengan set -e, '[ -n "" ] && ...' akan mematikan skrip
   case "$line" in
@@ -78,6 +81,10 @@ if [ -f "$KDIR/mm/vmscan.c" ]; then
   printf '  %-40s = %s\n' "mm/vmscan.c vm_swappiness" "${SW:-<tidak ketemu>}"
 else
   printf '  %-40s %s\n' "mm/vmscan.c" "${YEL}tree tidak ada, dilewati${RST}"
+fi
+if [ -f "$KDIR/fs/dcache.c" ]; then
+  VP="$(grep -m1 '^int sysctl_vfs_cache_pressure' "$KDIR/fs/dcache.c" | tr -dc '0-9')"
+  printf '  %-40s = %s\n' "fs/dcache.c vfs_cache_pressure" "${VP:-<tidak ketemu>}"
 fi
 
 GPU_DTSI="$KDIR/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi"

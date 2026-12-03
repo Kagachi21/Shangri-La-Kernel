@@ -18,8 +18,14 @@ CONFIG_SECCOMP_FILTER=y
 #    hook jatuh ke jalur "symbol tidak ketemu".
 CONFIG_KALLSYMS_ALL=y
 
-# 3) Autogroup — proses foreground dapat jatah CPU lebih besar saat bersaing.
-CONFIG_SCHED_AUTOGROUP=y
+# 3) Autogroup — JANGAN DIPAKAI DI TREE INI.
+#    `config SCHED_AUTOGROUP` di init/Kconfig men-`select FAIR_GROUP_SCHED`,
+#    dan kernel/sched/fair.c:12984 (task_change_group_fair) memakai
+#    `READ_ONCE(p->__state)` — field itu baru ada di 5.14 (di 4.19 namanya
+#    `state`). Jadi menyalakan autogroup langsung menggagalkan compile
+#    (run 47161041840). Ini bug backport di tree, bukan salah config.
+# CONFIG_SCHED_AUTOGROUP is not set
+# CONFIG_FAIR_GROUP_SCHED is not set
 
 # 4) CPU_BOOST — input boost Qualcomm: freq naik sesaat saat ada interaksi.
 CONFIG_CPU_BOOST=y

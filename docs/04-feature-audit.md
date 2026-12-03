@@ -27,7 +27,7 @@ Legenda: ✅ aktif/terbukti di hasil build · ⚠️ tersedia tapi opt-in dan be
 | 2 | Custom kernel (bukan tweaker KernelSU) | ✅ | Hasil build adalah `Image` + `dtb` yang **dikompilasi dari source** dengan defconfig/fragment/patch sendiri. KernelSU hanya Kconfig opsional (`--no-ksu` menghilangkannya). Zip dipasang lewat AnyKernel3 mengganti `boot`, bukan aplikasi |
 | 3 | Bisa di-build di GitHub | ✅ | `.github/workflows/build-kernel.yml`, runner `ubuntu-24.04`, 14/14 step hijau (run `46935245591`, `46937553107`) |
 | 4 | Terpasang di S20 FE 5G (r8q) | ✅* | `do.devicecheck=1` dengan satu entri `device.name1=r8q`; DTBO/vbmeta tidak ditimpa. *) verifikasi installer, bukan boot fisik. **`r8s` dicabut**: S20 FE 4G = Exynos 990, tree ini tidak punya DTS/defconfig-nya |
-| 5 | KernelSU v3.3.1 | ✅ | `KSU_REF=v3.3.1+63`, di-checkout saat build; scan biner `KernelSU: 387` |
+| 5 | KernelSU v3.3.1 | ✅* | Default sekarang **pin asli notKernel `v3.3.0-25`** (gitlink `7d46da2a`) supaya manager `KernelSU_v3.3.0-25_32626-release.apk` cocok; versi `v3.3.1+63` tersedia lewat `KSU_SHA=d3bc4db...`. *) manager harus APK dari sKernelSU, bukan KernelSU official |
 | 6 | "Support all KernelSU Manager" | ➖ | Kompatibilitas manager ada di sisi aplikasi; yang bisa dijamin kernel adalah versi KernelSU dan API supercall-nya. Tidak ada flag kernel untuk ini |
 | 7 | MGLRU | ✅ | `CONFIG_LRU_GEN=y` + `LRU_GEN_ENABLED=y` sudah aktif dari defconfig, diverifikasi di `out/.config` |
 | 8 | Swappiness 188 | ✅ | `toolkit/patches/0100-mm-swappiness-188.patch`; log CI: `mm/vmscan.c vm_swappiness = 188`. Bisa dimatikan `--no-swappiness` |
@@ -71,7 +71,7 @@ palsu dan berisiko. Karena itu tidak kami ship.
 
 ## Status akhir yang bisa kamu pakai
 
-- **Build stabil (disarankan):** profil `gaming` + swappiness 188 + KernelSU v3.3.1+63,
+- **Build stabil (disarankan):** profil `gaming` + swappiness 188 + sKernelSU `v3.3.0-25` (pin notKernel),
   tanpa OC/UV. Ini yang sudah dirilis dan 14/14 hijau.
 - **Build eksperimental:** sama + `--gpu-oc` dan/atau `--gpu-uv`. Perlu build
   terpisah dan uji di perangkatmu sendiri; rollback = flash `boot.img` lama.

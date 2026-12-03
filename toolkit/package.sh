@@ -3,8 +3,7 @@
 # package.sh - bungkus kernel jadi zip flashable AnyKernel3 (hardened)
 #
 # Default: devicecheck AKTIF untuk r8q saja (S20 FE 5G, SM-G781B, SM8250 kona),
-# vbmeta bawaan (AVB verification disabled) IKUT ditulis karena boot hasil repack
-# tidak akan lolos verifikasi terhadap vbmeta stock, dan dtbo TIDAK ditimpa.
+# vbmeta bawaan (AVB verification disabled) dan dtbo.img hasil build IKUT ditulis.
 #
 # r8s sengaja TIDAK didaftarkan: r8s adalah S20 FE 4G (SM-G780F) berbasis
 # Exynos 990, platform yang sama sekali berbeda dari kona/SM8250. Source tree
@@ -38,7 +37,9 @@ DTB="auto"
 OUTZIP="$ROOT/dist/kernel-r8q-$(date +%Y%m%d-%H%M).zip"
 DEVICE="r8q"
 LABEL=""
-KEEP_DTBO=0
+# dtbo WAJIB ditimpa: overlay r8q milik firmware (panel/touch/charging) ada di
+# sana. Build.sh menghasilkan dtbo.img dari DTS tree yang sama dengan kernel.
+KEEP_DTBO=1
 # WAJIB 1 untuk Samsung: boot yang sudah dimodifikasi tidak akan lolos verifikasi
 # AVB terhadap vbmeta stock, dan bootloader langsung melempar device ke download
 # mode. vbmeta bawaan (flags=3: hashtree + verification disabled) yang dipakai
@@ -60,6 +61,7 @@ while [ $# -gt 0 ]; do
     --device)      DEVICE="$2"; shift 2 ;;  # daftar dipisah koma; untuk kernel ini hanya "r8q"
     --label)       LABEL="$2"; shift 2 ;;
     --keep-dtbo)   KEEP_DTBO=1; shift ;;
+    --no-dtbo)     KEEP_DTBO=0; shift ;;
     --keep-vbmeta) KEEP_VBMETA=1; shift ;;
     --no-vbmeta)   KEEP_VBMETA=0; shift ;;
     -h|--help)     sed -n '2,16p' "$0"; exit 0 ;;
@@ -181,9 +183,12 @@ say "patch anykernel.sh"
 "$PY" "$HERE/lib/patch_anykernel.py" "$WORK/anykernel.sh" "${PATCH_ARGS[@]}" | sed 's/^/  /'
 
 DROP=""
-if [ "$KEEP_DTBO" = 1 ] && [ -f "$OUT_DIR/arch/arm64/boot/dtbo.img" ]; then
+if [ "$KEEP_DTBO" = 1 ]; then
+  [ -f "$OUT_DIR/arch/arm64/boot/dtbo.img" ] || die "dtbo.img tidak ada di $OUT_DIR/arch/arm64/boot — jalankan build.sh dulu (atau pakai --no-dtbo)"
   cp -f "$OUT_DIR/arch/arm64/boot/dtbo.img" "$WORK/dtbo.img"
-  say "dtbo : pakai hasil build ($(stat -c%s "$WORK/dtbo.img") bytes)"
+  say "dtbo : ditulis ke partisi dtbo ($(stat -c%s "$WORK/dtbo.img") bytes)"
+else
+  warn "--no-dtbo: overlay r8q dari firmware tidak diperbarui."
 fi
 [ "$KEEP_DTBO" = 0 ]   && DROP="$DROP $WORK/dtbo.img"
 [ "$KEEP_VBMETA" = 0 ] && DROP="$DROP $WORK/vbmeta.img"

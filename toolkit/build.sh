@@ -64,7 +64,14 @@ DO_CFI=0
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""
-KSU_REF="${KSU_REF:-v3.3.1+63}"
+# Versi KernelSU = yang benar-benar dipin notKernel staging (gitlink SHA
+# 7d46da2a = tag v3.3.0-25). Jangan naikkan sendiri: manager APK yang cocok
+# adalah KernelSU_v3.3.0-25_32626-release.apk dari repo sKernelSU yang sama.
+KSU_REF="${KSU_REF:-v3.3.0-25}"
+# Submodule lain persis seperti gitlink notKernel staging.
+KSU_SHA="${KSU_SHA:-7d46da2ae166570c14b5336a5f5fe3336aa99f07}"
+NOMOUNT_SHA="${NOMOUNT_SHA:-9122a0bf5705e50d9a0ba12ef662413028f3a877}"
+BASEBAND_SHA="${BASEBAND_SHA:-a54e0dc6cf0aff4dd87fec49644a02d2eb612905}"
 
 die() { printf '\033[31m[!]\033[0m %s\n' "$*" >&2; exit 1; }
 say() { printf '\033[36m[*]\033[0m %s\n' "$*"; }
@@ -86,7 +93,6 @@ while [ $# -gt 0 ]; do
     --gpu-oc)       DO_GPU_OC=1; shift ;;
     --gpu-uv)       DO_GPU_UV=1; shift ;;
     --cfi)          DO_CFI=1; shift ;;
-    --ksu-ref)      KSU_REF="$2"; shift 2 ;;
     --no-sec)       DO_SEC=0; shift ;;
     --clean)        DO_CLEAN=1; shift ;;
     --stock)        OPT="off"; shift ;;
@@ -133,37 +139,46 @@ if [ -f "$KERNEL_DIR/drivers/kernelsu" ] && [ ! -L "$KERNEL_DIR/drivers/kernelsu
   fi
 fi
 
-# Tree di root punya folder submodule kosong. Kalau gitlink terdaftar, pakai
-# submodule update; kalau tidak (tree hasil copy), clone langsung dari upstream.
-if [ ! -f "$KSU_DIR/kernel/Makefile" ]; then
-  if git -C "$KERNEL_DIR" ls-files --error-unmatch KernelSU >/dev/null 2>&1; then
-    say "init submodule (KernelSU / NoMount / Baseband-guard)"
-    git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1 \
-      || warn "submodule gagal — akan coba clone KernelSU langsung"
-  fi
-  if [ ! -f "$KSU_DIR/kernel/Makefile" ] && [ "$DO_KSU" = 1 ]; then
-    say "KernelSU kosong — clone $KSU_REF"
-    git clone --depth=1 --branch "$KSU_REF" \
-      https://github.com/doubledashdot/sKernelSU "$KSU_DIR" \
-      || die "gagal clone KernelSU $KSU_REF"
-  fi
-fi
-[ -f "$KSU_DIR/kernel/Makefile" ] && ok "KernelSU siap"
-
-# KernelSU yang dipin repo (v3.3.0-25) belum punya glue SUSFS. Naikkan ke
-# tag yang punya menu KSU_SUSFS. Bisa dioverride lewat KSU_REF / --ksu-ref.
-if [ "$DO_KSU" = 1 ] && [ -e "$KSU_DIR/.git" ]; then
-  CUR_KSU="$(git -C "$KSU_DIR" describe --tags --always 2>/dev/null || echo unknown)"
-  if [ "$CUR_KSU" != "$KSU_REF" ]; then
-    say "KernelSU: $CUR_KSU -> $KSU_REF"
-    git -C "$KSU_DIR" fetch --depth=1 origin "refs/tags/$KSU_REF:refs/tags/$KSU_REF" \
-      || git -C "$KSU_DIR" fetch --depth=1 origin tag "$KSU_REF" \
-      || die "gagal mengambil KernelSU $KSU_REF"
-    git -C "$KSU_DIR" checkout -q "$KSU_REF" || die "gagal checkout KernelSU $KSU_REF"
+# Pakai submodule persis seperti yang dipin notKernel staging. Folder di tree
+# hasil ekstrak Windows KOSONG (gitlink tidak ikut ter-copy), jadi isi sendiri
+# dari URL di .gitmodules pada SHA yang tercatat — bukan tag acakan versi lain.
+init_submodule() {
+  local dir="$1" url="$2" sha="$3" label="$4" cur
+  [ -d "$dir" ] || mkdir -p "$dir"
+  if [ -z "$(ls -A "$dir" 2>/dev/null)" ]; then
+    say "$label kosong — ambil pinned commit ${sha:0:12}"
+    git init -q "$dir" || die "git init $label gagal"
+    git -C "$dir" remote add origin "$url" 2>/dev/null || true
+    git -C "$dir" fetch -q --depth=1 origin "$sha" || die "fetch $label $sha gagal"
+    git -C "$dir" checkout -q FETCH_HEAD || die "checkout $label gagal"
+    ok "$label siap ($(git -C "$dir" rev-parse --short HEAD))"
+  elif [ -e "$dir/.git" ]; then
+    cur="$(git -C "$dir" rev-parse HEAD 2>/dev/null || echo '')"
+    if [ "$cur" != "$sha" ]; then
+      say "$label: ${cur:0:12} -> ${sha:0:12}"
+      git -C "$dir" fetch -q --depth=1 origin "$sha" || die "fetch $label gagal"
+      git -C "$dir" checkout -q FETCH_HEAD || die "checkout $label gagal"
+    else
+      ok "$label sudah di pinned commit ${sha:0:12}"
+    fi
   else
-    ok "KernelSU: $CUR_KSU"
+    ok "$label sudah terisi (bukan git repo, dipakai apa adanya)"
   fi
+}
+
+if [ "$DO_KSU" = 1 ]; then
+  init_submodule "$KSU_DIR" \
+    https://github.com/doubledashdot/sKernelSU \
+    "$KSU_SHA" "KernelSU ($KSU_REF)"
 fi
+init_submodule "$KERNEL_DIR/NoMount" \
+  https://github.com/maxsteeel/nomount \
+  "$NOMOUNT_SHA" "NoMount"
+init_submodule "$KERNEL_DIR/Baseband-guard" \
+  https://github.com/vc-teahouse/Baseband-guard \
+  "$BASEBAND_SHA" "Baseband-guard"
+
+[ ! "$DO_KSU" = 1 ] || [ -f "$KSU_DIR/kernel/Makefile" ] || die "KernelSU tidak lengkap"
 
 # sKernelSU v3.3.1+ punya bug Makefile: `$(info ...) found!` menyisakan teks
 # " found!" di awal baris saat fs/susfs.c ada -> "missing separator".

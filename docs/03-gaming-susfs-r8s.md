@@ -14,8 +14,9 @@ yang diberikan, dan apa yang **tidak** diklaim.
 ## SUSFS — status: eksperimental, default OFF
 
 Percobaan pertama (run `46931734475`) membuktikan satu hal penting:
-**sKernelSU `v3.3.1+63` memakai ABI SUSFS v2.x**, sedangkan patch kernel
-4.19 yang tersedia di `susfs4ksu` masih **v1.5.5**. Gejalanya:
+**sKernelSU memakai ABI SUSFS v2.x** (diuji di `v3.3.1+63`; pin notKernel
+`v3.3.0-25` bahkan belum punya glue SUSFS), sedangkan patch kernel 4.19 yang
+tersedia di `susfs4ksu` masih **v1.5.5**. Gejalanya:
 
 ```
 drivers/kernelsu/supercall/supercall.c:96: error:
@@ -35,7 +36,8 @@ Karena itu:
 
 Yang sudah dilakukan (tetap berguna untuk porting nanti):
 
-- KernelSU dinaikkan dari `v3.3.0-25` ke `v3.3.1+63`.
+- KernelSU dikembalikan ke pin asli notKernel `v3.3.0-25` (gitlink `7d46da2a`)
+  supaya cocok dengan manager `KernelSU_v3.3.0-25_32626-release.apk`.
 - Patch kernel-side v1.5.5 diadaptasi ke tree Samsung ini:
   `vfs_create_mount()`, `clone_mnt()` dengan `alloc_vfsmnt(name, spoof, id)`,
   dan field KABI 8 untuk `susfs_last_fake_mnt_id`.
@@ -143,11 +145,9 @@ C++ built-in type 'bool'` — kernel 4.19 tidak C23-clean.
 
 - Target: **SM-G781B** (S20 FE 5G), SoC SM8250 "kona".
 - Installer: `do.devicecheck=1` dengan satu entri, `device.name1=r8q`.
-- **vbmeta DITULIS** (`toolkit/vbmeta/r8q-avb-disabled.img`, `flags=3`). Ini wajib:
-  `boot.img` hasil repack kehilangan tanda tangan AVB, jadi kalau vbmeta device masih
-  stock, bootloader menolak dan device berhenti di **download mode**. Gejala inilah
-  yang muncul di percobaan flash pertama.
-- **DTBO tidak ditimpa** — overlay panel/touch tetap milik firmware device.
+- **vbmeta DITULIS** dan **dtbo DITIMPA** dari hasil build tree yang sama.
+  vbmeta wajib karena `boot.img` hasil repack kehilangan tanda tangan AVB;
+  dtbo wajib karena overlay r8q (panel/touch/charging) ada di partisi itu.
 - **`r8s` tidak didukung.** S20 FE 4G (SM-G780F) memakai Exynos 990, bukan kona.
   Tree ini tidak punya DTS maupun defconfig `r8s` sama sekali, jadi `build.sh`
   menolak `DEVICE` selain `r8q` dan `package.sh` tidak mendaftarkan codename lain.

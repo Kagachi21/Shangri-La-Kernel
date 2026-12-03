@@ -112,7 +112,7 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh --gpu-oc            # OC GPU satu tingkat (ekperimental)
 ./toolkit/build.sh --gpu-uv            # UV 2 OPP GPU (ekperimental)
 ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
-./toolkit/build.sh --ksu-ref v3.3.1+63 # pin versi KernelSU
+KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh  # opsional: sKernelSU v3.3.1+63
 ./toolkit/build.sh --localversion ":Lycaon"
 
 ./toolkit/verify.sh
@@ -168,8 +168,8 @@ esac
 ```
 
 Ini disengaja. `r8s` bukan varian kona: S20 FE 4G memakai Exynos 990, sehingga
-`Image` hasil build ini tidak akan boot di sana. Yang **tidak** dibawa paket adalah
-overlay `dtbo` — dan memang tidak boleh.
+`Image` hasil build ini tidak akan boot di sana. Untuk `r8q`, overlay `dtbo`
+justru ikut ditimpa dari hasil build.
 
 ### Syarat host: glibc ≥ 2.38
 
@@ -196,8 +196,8 @@ Default-nya **memperbaiki tiga kelemahan** paket aslinya:
 | Asli | Di toolkit ini |
 |---|---|
 | `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q` |
+| `dd` mentah ke `dtbo` | **dipertahankan**, pakai `dtbo.img` hasil build |
 | `dd` mentah ke `vbmeta` | **dipertahankan** (wajib, lihat bawah) |
-| `dd` mentah ke `dtbo` | blok dihapus, `dtbo.img` dibuang dari zip |
 
 Perilaku asli: `./toolkit/package.sh --keep-dtbo`
 (`--keep-dtbo` memakai `dtbo.img` hasil build, bukan dari template).
@@ -231,9 +231,32 @@ gejala "flash sukses tapi tidak mau boot". Karena itu zip membawa
 disabled), file yang sama yang dipakai paket r8q yang sudah terbukti boot, dan menulisnya
 ke partisi `vbmeta`.
 
-Kenapa `dtbo` **tidak** ikut ditulis: `dtbo.img` bawaan paket lain hanya berisi overlay
-`r8q` (`SM-G781B REV01 ENDC` / `ENDC_CHINA`), dan menimpanya tidak diperlukan untuk
-mengganti kernel. Jadi dtbo dibiarkan apa adanya.
+Kenapa `dtbo` **ikut** ditulis: `dtbo.img` hasil build berasal dari DTS tree yang sama
+dengan kernel (`kona-sec-r8q-*-overlay*.dtbo`, string `SM-G781B ...`) dan membawa
+overlay panel/touch/charging r8q yang sesuai dengan kernel ini. Paket yang tidak
+menimpa dtbo berisiko memakai overlay lama yang tidak cocok. `--no-dtbo` tersedia
+kalau ROM memang tidak memakai overlay ini.
+
+## KernelSU: pakai pin asli notKernel
+
+`KernelSU/`, `NoMount/`, `Baseband-guard/` di tree hasil ekstrak Windows **kosong**
+(gitlink tidak ikut ter-copy). `build.sh` mengisinya dari URL di `.gitmodules` pada SHA
+yang benar-benar dipin notKernel `staging`:
+
+| Submodule | URL | SHA pinned |
+|---|---|---|
+| KernelSU | `doubledashdot/sKernelSU` | `7d46da2a` = `v3.3.0-25` |
+| NoMount | `maxsteeel/nomount` | `9122a0bf` |
+| Baseband-guard | `vc-teahouse/Baseband-guard` | `a54e0dc6` |
+
+`drivers/kernelsu` yang jadi file teks juga dikembalikan jadi symlink ke
+`../KernelSU/kernel`. Tidak ada versi KernelSU "buatan sendiri".
+
+Manager yang cocok dengan pin ini: **`KernelSU_v3.3.0-25_32626-release.apk`**
+dari https://github.com/doubledashdot/sKernelSU/releases/tag/v3.3.0-25.
+Manager KernelSU official tidak akan dikenali karena signature-nya beda.
+Kalau ingin versi `v3.3.1+63`: `KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh`,
+dan pakai APK `KernelSU_v3.3.1+63_32743-release.apk`.
 
 ## Status SUSFS: eksperimental, default OFF
 
@@ -243,7 +266,7 @@ tidak bisa diakali dari sisi config:
 | Komponen | Versi | ABI |
 |---|---|---|
 | `susfs4ksu` (simonpunk, branch `kernel-4.19`) | **v1.5.5** | v1 |
-| sKernelSU `v3.3.0-25` / `v3.3.1+63` (supercall) | — | **v2** |
+| sKernelSU `v3.3.0-25` (pin notKernel, default) / `v3.3.1+63` (opsional) | — | **v2** |
 
 Supercall di sKernelSU memanggil `SUSFS_MAGIC`, `CMD_SUSFS_ADD_SUS_PATH_LOOP`,
 `susfs_add_sus_path_loop()`, `susfs_show_variant()`, `susfs_get_enabled_features()`,
@@ -302,7 +325,7 @@ hanya untuk dibaca/direferensikan.
 | `build.sh --opt gaming` | GitHub Actions `ubuntu-24.04` | config terverifikasi lokal: `DEFAULT_BBR=y`, `DEFAULT_TCP_CONG="bbr"`, `CPU_BOOST=y`, `MSM_PERFORMANCE=y`, `IOSCHED_BFQ=y`, `NET_SCH_CAKE=y`, `ZRAM_DEF_COMP_ZSTD=y`, uclamp on, debug off |
 | `build.sh --susfs` | GitHub Actions run `46931734475` | **GAGAL** — ABI SUSFS v1.5.5 vs supercall v2 (lihat bagian di atas) |
 | `verify.sh` | hasil build CI + `Image.gz-dtb` Astral | 7 opsi wajib OK, gabungan dtb 3 blob terkonfirmasi |
-| `package.sh` | lokal (fixture Astral) + CI | zip 17 MB, `sh -n` lolos, `vbmeta.img` ikut, dtbo terbuang |
+| `package.sh` | lokal (fixture Astral) + CI | zip 17 MB, `sh -n` lolos, `vbmeta.img` + `dtbo.img` ikut |
 | `package.sh --device "r8q"` | dry-run lokal + CI | `device.name1=r8q`, `name2..` dikomentari, dua blok `dd` hilang |
 | `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |

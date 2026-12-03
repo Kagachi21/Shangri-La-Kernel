@@ -23,12 +23,18 @@
 #include <linux/lockdep.h>
 #include <linux/printk.h>
 #include <linux/sched.h>
+#include <linux/stop_machine.h>
 
 #include "uapi/selinux.h"
 #include "klog.h"
 #include "selinux.h"
 #include "sepolicy.h"
 #include "ss/services.h"
+
+/* WAJIB sebelum xfrm.h: security/selinux/include/xfrm.h memakai
+ * `struct common_audit_data` di prototipe, dan struct itu dideklarasikan di
+ * lsm_audit.h. Tanpa ini muncul -Werror,-Wvisibility di header kernel. */
+#include <linux/lsm_audit.h>
 #include "xfrm.h"
 
 #define KSU_COMPAT_USE_SELINUX_STATE 1
@@ -670,7 +676,11 @@ static int handle_sepolicy_fn(void *data)
 		else {
 			pr_info("sepol: cmd #%u success, cmd=%u subcmd=%u.\n", cmd_index, header.cmd, header.subcmd);
 			success_cmd_count++;
-			ksu_add_shit_to_list(header.cmd, args);
+			/* sKernelSU mencatat tiap aturan ke sebuah list lewat
+			 * ksu_add_shit_to_list() di sini. List itu milik fitur
+			 * sKernelSU dan tidak ada di SukiSU-Nova, jadi tidak
+			 * dipanggil. Yang penting bagi manager tetap benar:
+			 * success_cmd_count di bawah. */
 		}
 
 		cmd_index++;

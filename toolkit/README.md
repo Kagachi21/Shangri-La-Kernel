@@ -258,6 +258,23 @@ Manager KernelSU official tidak akan dikenali karena signature-nya beda.
 Kalau ingin versi `v3.3.1+63`: `KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh`,
 dan pakai APK `KernelSU_v3.3.1+63_32743-release.apk`.
 
+### SukiSU-Nova (manager yang dipakai user) — belum bisa di 4.19
+
+`KSU_SOURCE=sukisu-nova` tersedia, tapi **compile gagal** di kernel 4.19.325:
+
+```
+core/init.c:282        MODULE_IMPORT_NS(VFS_...)   -> makro tidak ada di 4.19
+hook/setuid_hook.c:31  current->seccomp.filter     -> field tidak ada
+hook/setuid_hook.c:31  __NR_reboot                 -> undeclared di arm64 4.19
+hook/setuid_hook.c:40  current->seccomp.mode       -> field tidak ada
+```
+
+SukiSU-Nova v3.0.0 ditulis untuk GKI ≥ 5.9, bukan 4.19. Manager
+`SukiSU_Nova_v3.0.0_35000-arm64-v8a-release.apk` hanya dikenali kernel SukiSU-Nova,
+jadi sementara ini pakai APK sKernelSU di atas, atau sediakan backport nyata untuk
+4.19. Patch `MODULE_IMPORT_NS` sudah ada di `build.sh`; dua error sekomp masih butuh
+backport.
+
 ## Status SUSFS: eksperimental, default OFF
 
 Kernel ini bisa membawa SUSFS, tapi **belum dinyalakan** karena satu alasan teknis yang

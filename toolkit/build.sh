@@ -68,7 +68,10 @@ LOCALVER_OVERRIDE=""
 # Sumber KernelSU. User memakai manager SukiSU-Nova, jadi default-nya
 # SukiSU-Nova v3.0.0 (sudah membawa ekstensi SUSFS). Fallback ke submodule
 # pin notKernel (sKernelSU v3.3.0-25) lewat KSU_SOURCE=skernel.
-KSU_SOURCE="${KSU_SOURCE:-sukisu-nova}"
+# Default kembali ke pin notKernel: SukiSU-Nova v3.0.0 gagal compile di 4.19
+# (struct seccomp.filter, __NR_reboot, MODULE_IMPORT_NS — API GKI >= 5.9).
+# Opsi KSU_SOURCE=sukisu-nova tetap ada untuk eksperimen backport.
+KSU_SOURCE="${KSU_SOURCE:-skernel}"
 case "$KSU_SOURCE" in
   sukisu-nova)
     KSU_URL="https://github.com/SukiSU-Nova/SukiSU-Nova"

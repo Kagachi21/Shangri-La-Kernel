@@ -78,3 +78,44 @@ palsu dan berisiko. Karena itu tidak kami ship.
 - **Belum bisa diklaim:** item 10–18 di atas. Semua sumber sudah diperiksa;
   kalau kamu punya commit/URL yang benar-benar berisi itu, kirimkan dan saya
   akan port + build + verifikasi seperti item 8–9.
+
+## Audit daftar tambahan (2026-12-03, permintaan panjang)
+
+### Sudah aktif / diverifikasi di .config hasil build
+
+| Permintaan | Status | Bukti |
+|---|---|---|
+| `CONFIG_SCHED_WALT=y` | ✅ | Sudah aktif dari defconfig, tidak perlu ditambah |
+| MGLRU | ✅ | `LRU_GEN=y` + `LRU_GEN_ENABLED=y` |
+| `CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y` | ✅ | Aktif |
+| Uclamp task/group | ✅ | verify CI: `CONFIG_UCLAMP_TASK=y`, `UCLAMP_TASK_GROUP=y`, buckets 20 |
+| HZ 250 | ✅ | `CONFIG_HZ_250=y` |
+| mq-deadline / kyber / BFQ | ✅ | Kyber & BFQ sudah y; default diubah ke `mq-deadline` |
+| BBR + fq/fq_codel/CAKE | ✅ | verify CI: `DEFAULT_TCP_CONG="bbr"`, `NET_SCH_CAKE=y` |
+| ZRAM zstd/lz4 | ✅ | verify CI: `CONFIG_ZRAM_DEF_COMP_ZSTD=y`; `CRYPTO_LZ4` + `CRYPTO_ZSTD` keduanya y |
+| Node `batt_slate_mode` / `store_mode` | ✅ | `drivers/battery_v2/sec_battery_sysfs.c:53,77`; `store_mode` benar memutus charging |
+| Debug/logging dimatikan | ✅ (r4) | fragment gaming mematikan `DEBUG_KERNEL`, `PRINTK_TIME`, `SCHED_DEBUG`, `SCHEDSTATS`, `TIMER_STATS` |
+| IKCONFIG sesuai .config akhir | ✅ (r4) | `build.sh` menjalankan `syncconfig` setelah fragment |
+
+### Tersedia tapi eksperimental / belum boot-test
+
+| Permintaan | Status | Catatan |
+|---|---|---|
+| GPU 670/683 MHz @ NOM/SVS_L2 | ⚠️ | OPP 670 sudah `262` (NOM+6), **bukan** NOM_L1(320) — sudah memenuhi. OPP 305–441 sudah `16` (retention), lebih rendah dari MIN_SVS(48) — tidak bisa diturunkan lagi. Entry **683 MHz tidak ada di source mana pun**; ditambahkan hanya lewat `--gpu-683`, build-test, risiko PLL/gpu fault |
+| CFI ARM64 | ⚠️ | `--cfi`, 14/14 build sukses, belum boot-test |
+| SukiSU-Nova | ❌ | Compile gagal di 4.19: `MODULE_IMPORT_NS`, `seccomp.filter`, `__NR_reboot` (API GKI ≥ 5.9). Manager Nova hanya cocok kernel Nova |
+
+### Tidak bisa / tidak ada bahan
+
+| Permintaan | Status | Alasan |
+|---|---|---|
+| Kualitas audio / Bluetooth / WiFi / kamera "sangat baik" | ❌ | Tidak ada patch objektif. Kualitasnya ditentukan firmware/vendor blob & userspace EQ, bukan opsi defconfig. Tanpa diff acuan, tidak bisa diterjemahkan jadi kode |
+| DDR Boost | ❌ | `grep ddr_boost` nol hasil di tree dan repo yang dikirim |
+| Touch polling/debounce (driver sec_ts dimodifikasi) | ❌ | Patch driver touch tidak disertakan. Tidak bisa mengarang timing panel |
+| Force high refresh 120/144 Hz | ❌ | Refresh rate diatur display stack/panel timing; 144 Hz tidak didukung panel r8q |
+| CPU UV via CPR / margin 25–50 mV | ❌ | SM8250 memakai OSM/EPSS LUT hardware, bukan CPR; bukti di `qcom-cpufreq-hw.c` |
+| `CONFIG_CPU_IDLE_GOV_TEO=y` | ❌ | Simbol tidak ada di 4.19 tree ini (`drivers/cpuidle/Kconfig` hanya ladder/menu) |
+| `CONFIG_LTO_CLANG_THIN=y` | ❌ | Simbol tidak ada; tree hanya punya `CONFIG_LTO_CLANG` (full LTO) |
+| KSU hook manual di `fs/exec.c`, `fs/open.c`, dst. | ➖ | KSU sudah menyuntik hook sendiri lewat submodule; menyalin hook manual akan duplikat |
+| cpu_input_boost | ⚠️ | Yang ada `drivers/cpufreq/cpu_event_boost.c` + `CONFIG_CPU_BOOST=y` (sudah aktif). Driver `devfreq_boost.c` ada di tree |
+| SELinux write node charging untuk Game Booster One UI | ➖ | Node kernel sudah benar; izin akses app ada di policy ROM, bukan di kernel |

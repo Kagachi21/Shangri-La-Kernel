@@ -422,10 +422,26 @@ apply_opt() {
   apply_fragment "$HERE/configs/optimize-$1.fragment"
 }
 
+# URUTAN PENTING. optimize-features.fragment HARUS paling akhir.
+#
+# Bukti run 47161923511: `check_effective` melaporkan
+#   CONFIG_BFQ_GROUP_IOSCHED=y -> jadi '# CONFIG_BFQ_GROUP_IOSCHED is not set'
+# Penyebabnya bukan Kconfig, tapi urutan. `config BFQ_GROUP_IOSCHED` bergantung
+# pada `IOSCHED_BFQ && BLK_CGROUP`. IOSCHED_BFQ baru dinyalakan oleh
+# optimize-gaming.fragment, jadi saat features di-apply lebih dulu, olddefconfig
+# melihat dependency-nya belum terpenuhi dan membuang simbolnya. Sesudah itu
+# tidak ada yang menyalakannya lagi — gaming cuma menyentuh IOSCHED_BFQ.
+# Aturan umumnya: fragment yang punya `depends on` harus di-apply SETELAH
+# fragment yang memenuhi dependency-nya.
+#
+# features juga dipasang untuk opt=safe, bukan cuma extra/gaming. Isinya bukan
+# tuning: SECCOMP (celah keamanan + syarat kode seccomp KernelSU hidup),
+# KALLSYMS_ALL (hook KernelSU/NoMount cari simbol internal), WBT, CPU_BOOST.
+# Semua itu harus ada di semua varian, termasuk yang paling konservatif.
 case "$OPT" in
-  safe)   apply_opt safe ;;
-  extra)  apply_opt safe; apply_opt extra; apply_opt features ;;
-  gaming) apply_opt safe; apply_opt extra; apply_opt features; apply_opt gaming ;;
+  safe)   apply_opt safe;   apply_opt features ;;
+  extra)  apply_opt safe; apply_opt extra;  apply_opt features ;;
+  gaming) apply_opt safe; apply_opt extra; apply_opt gaming; apply_opt features ;;
   off)    say "optimasi: mati (config apa adanya dari repo)" ;;
 esac
 

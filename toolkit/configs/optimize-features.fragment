@@ -9,7 +9,9 @@
 # 1) SECCOMP — ini bukan sekadar fitur, ini celah keamanan.
 #    kona-perf_defconfig TIDAK menyalakannya, jadi struct seccomp kosong dan
 #    seluruh kode seccomp KernelSU jadi inert. Stock Samsung (stock-defconfig
-#    baris 442) dan Shadow sama-sama CONFIG_SECCOMP=y.
+#    baris 442) dan Shadow sama-sama menyalakannya.
+#    Catatan: jangan tulis "CONFIG_XXX=y" di dalam komentar. merge_config.sh
+#    mem-parse baris itu juga dan melaporkan "redefined" palsu.
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
 
@@ -31,6 +33,11 @@ CONFIG_KALLSYMS_ALL=y
 CONFIG_CPU_BOOST=y
 
 # 5) BFQ per-cgroup — I/O adil antar grup, bukan hanya antar proses.
+#    URUTAN: fragment ini wajib di-apply paling akhir (lihat build.sh).
+#    `BFQ_GROUP_IOSCHED` depends on `IOSCHED_BFQ && BLK_CGROUP`, dan IOSCHED_BFQ
+#    baru dinyalakan oleh optimize-gaming.fragment. Kalau features jalan dulu,
+#    olddefconfig membuang simbol ini tanpa error — persis yang terjadi di run
+#    47161923511.
 CONFIG_BFQ_GROUP_IOSCHED=y
 
 # 6) Writeback throttling — cegah dirty page membanjiri storage saat tulis besar.

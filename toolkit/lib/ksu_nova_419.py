@@ -485,29 +485,61 @@ def patch_sulog_minmax(ksu):
 
 
 def drop_selinux_hide(ksu):
-    """Keluarkan feature/selinux_hide.c dari build.
+    """Ganti feature/selinux_hide.c dengan stub kosong.
 
-    Berkas itu memakai `selinux_state.status_page` / `status_lock` (di 4.19
+    Berkas aslinya memakai `selinux_state.status_page` / `status_lock` (di 4.19
     keduanya variabel statis di dalam status.c, bukan anggota selinux_state)
-    dan `struct selinux_policy` (tidak ada di 4.19). Jadi ia bukan gagal
-    karena satu-dua nama field — mekanismenya memang bergantung pada policy
-    yang bisa di-dup lalu di-swap, dan model itu tidak ada di 4.19.
+    dan `struct selinux_policy` (tidak ada di 4.19). Yang lebih menentukan:
+    ia bekerja dengan menyalin policy lalu menukar `selinux_state.policy` di
+    bawah RCU, dan model itu tidak ada di 4.19.
 
-    Yang hilang: penyamaran perubahan SELinux dari aplikasi pendeteksi.
-    Yang tetap jalan: root, supercall, mount, tulis aturan policy, manager.
+    Jadi yang hilang hanya penyamaran perubahan SELinux dari aplikasi
+    pendeteksi. Root, supercall, mount, dan penulisan aturan policy tetap.
+    Stub tetap diperlukan karena init/exit masih memanggil kelima fungsinya.
     """
+    src = os.path.join(PATCH_DIR, "selinux_hide_stub.c")
+    if not os.path.isfile(src):
+        raise PatchError("stub selinux_hide tidak ada: %s" % src)
+    shutil.copyfile(src, os.path.join(ksu, "feature", "selinux_hide_stub.c"))
+
     kb = os.path.join(ksu, "Kbuild")
-    if not os.path.isfile(kb):
-        return
     text = read(kb)
-    line = "kernelsu-objs += feature/selinux_hide.o"
-    if line not in text:
-        return
+    old = "kernelsu-objs += feature/selinux_hide.o"
+    if old not in text:
+        raise PatchError("Kbuild: baris selinux_hide.o tidak ditemukan")
     write(kb, text.replace(
-        line,
-        "# 4.19: selinux_hide butuh selinux_state.status_page + struct selinux_policy\n"
-        "# (keduanya tidak ada di 4.19). Dikeluarkan oleh ksu_nova_419.py.\n"
-        "# " + line))
+        old,
+        "# 4.19: selinux_hide asli butuh selinux_state.status_page +\n"
+        "# struct selinux_policy (tidak ada di 4.19). Dipakai stub kosong.\n"
+        "# " + old + "\n"
+        "kernelsu-objs += feature/selinux_hide_stub.o"))
+
+
+def install_mount_compat(ksu):
+    """Sediakan path_mount()/path_umount() yang baru ada di 5.9.
+
+    Di 4.19 keduanya tidak ada di tree ini, dan memanggilnya menggagalkan link
+    vmlinux (bukan compile — probe tidak menangkapnya karena probe cuma
+    meng-compile drivers/kernelsu). Implementasinya memakai set_fs(KERNEL_DS)
+    + ksys_mount()/ksys_umount(), yang masih tersedia di 4.19.
+    """
+    src = os.path.join(PATCH_DIR, "mount_419_compat.c")
+    if not os.path.isfile(src):
+        raise PatchError("mount compat tidak ada: %s" % src)
+    shutil.copyfile(src, os.path.join(ksu, "infra", "mount_419_compat.c"))
+
+    kb = os.path.join(ksu, "Kbuild")
+    text = read(kb)
+    if "infra/mount_419_compat.o" in text:
+        return
+    anchor = "kernelsu-objs += infra/su_mount_ns.o"
+    if anchor not in text:
+        raise PatchError("Kbuild: anchor su_mount_ns.o tidak ditemukan")
+    write(kb, text.replace(
+        anchor,
+        anchor + "\n"
+        "# 4.19: path_mount()/path_umount() baru ada di 5.9\n"
+        "kernelsu-objs += infra/mount_419_compat.o"))
 
 
 def main(argv):
@@ -540,6 +572,7 @@ def main(argv):
         install_selinux_engine(ksu)
         patch_sulog_minmax(ksu)
         drop_selinux_hide(ksu)
+        install_mount_compat(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1

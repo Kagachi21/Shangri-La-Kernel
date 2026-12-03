@@ -484,6 +484,32 @@ def patch_sulog_minmax(ksu):
                               "#include <linux/kernel.h>"))
 
 
+def drop_selinux_hide(ksu):
+    """Keluarkan feature/selinux_hide.c dari build.
+
+    Berkas itu memakai `selinux_state.status_page` / `status_lock` (di 4.19
+    keduanya variabel statis di dalam status.c, bukan anggota selinux_state)
+    dan `struct selinux_policy` (tidak ada di 4.19). Jadi ia bukan gagal
+    karena satu-dua nama field — mekanismenya memang bergantung pada policy
+    yang bisa di-dup lalu di-swap, dan model itu tidak ada di 4.19.
+
+    Yang hilang: penyamaran perubahan SELinux dari aplikasi pendeteksi.
+    Yang tetap jalan: root, supercall, mount, tulis aturan policy, manager.
+    """
+    kb = os.path.join(ksu, "Kbuild")
+    if not os.path.isfile(kb):
+        return
+    text = read(kb)
+    line = "kernelsu-objs += feature/selinux_hide.o"
+    if line not in text:
+        return
+    write(kb, text.replace(
+        line,
+        "# 4.19: selinux_hide butuh selinux_state.status_page + struct selinux_policy\n"
+        "# (keduanya tidak ada di 4.19). Dikeluarkan oleh ksu_nova_419.py.\n"
+        "# " + line))
+
+
 def main(argv):
     if len(argv) != 3:
         print("pakai: ksu_nova_419.py <dir KernelSU/kernel> <dir kernel>", file=sys.stderr)
@@ -513,6 +539,7 @@ def main(argv):
         patch_cpu_spoof(ksu)
         install_selinux_engine(ksu)
         patch_sulog_minmax(ksu)
+        drop_selinux_hide(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1

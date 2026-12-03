@@ -27,13 +27,40 @@ Celah API 4.19 vs SukiSU-Nova — semuanya diverifikasi dari log CI
 Yang SENGAJA tidak diperbaiki (dan tercatat di docs/04-feature-audit.md):
 cache syscall seccomp dimatikan di 4.19, jadi `reboot` dari shell yang mewarisi
 filter seccomp zygote bisa tertolak. Root, mount, dan supercall tetap normal.
+
+Lapisan SELinux — ini bukan tambalan kecil, jadi ditangani terpisah:
+
+  selinux/rules.c     memakai `struct selinux_policy` + `selinux_state.policy`
+                      + swap pointer di bawah RCU. Di 4.19 policy-nya TUNGGAL
+                      (`selinux_state.ss->policydb`) dan dimutasi di tempat di
+                      bawah `selinux_state.ss->policy_rwlock`. Strukturnya beda,
+                      bukan cuma nama field — jadi berkasnya DIGANTI UTUH dengan
+                      versi sKernelSU yang sudah 4.19-ready.
+  selinux/sepolicy.c  add_type() versi Nova memakai `kvrealloc` pada array
+                      biasa; di 4.19 type_val_to_struct_array /
+                      type_attr_map_array / sym_val_to_name[SYM_TYPES] adalah
+                      `struct flex_array` yang tidak bisa di-resize, harus
+                      dialokasikan ulang lalu disalin. Diganti utuh juga.
+  sulog/event.c       `linux/minmax.h` baru ada di 5.6.
+
+Konsekuensi yang harus jujur disebut: karena policy tidak lagi di-dup,
+`backup_sepolicy` dan fungsi restore-nya tidak ada di 4.19. Aturan KernelSU
+ditulis langsung ke policy yang sedang aktif. Itu model yang dipakai semua
+KernelSU 4.x, dan root tetap berjalan.
 """
 
 import os
 import re
+import shutil
 import sys
 
 MARKER = ".ksu_nova_419_applied"
+
+# toolkit/patches/sukisu-nova-419/ — berisi berkas SELinux hasil transplant
+# dari sKernelSU (bukan SukiSU-Nova), plus preamble yang dipasang di atasnya.
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATCH_DIR = os.path.normpath(os.path.join(HERE, os.pardir, "patches",
+                                          "sukisu-nova-419"))
 
 
 class PatchError(Exception):
@@ -412,6 +439,51 @@ def patch_cpu_spoof(ksu):
     )
 
 
+def install_selinux_engine(ksu):
+    """Ganti selinux/rules.c + sepolicy.c dengan versi yang jalan di 4.19.
+
+    Ini transplant, bukan tambalan: kedua berkas diambil dari sKernelSU yang
+    sudah lama dipakai di 4.19 (dan sudah terbukti build di proyek ini), lalu
+    diberi preamble include + `KSU_COMPAT_USE_SELINUX_STATE`.
+
+    Yang TIDAK diganti: selinux.h, sepolicy.h, selinux.c, inode.c, uapi, hook,
+    sulog, dan seluruh protokol manager. Jadi yang dipakai tetap SukiSU-Nova —
+    hanya mesin penulis policy-nya yang dipinjam.
+    """
+    dst_dir = os.path.join(ksu, "selinux")
+    if not os.path.isdir(dst_dir):
+        raise PatchError("selinux/ tidak ada di %s" % ksu)
+
+    for name in ("rules.c", "sepolicy.c"):
+        src = os.path.join(PATCH_DIR, name)
+        if not os.path.isfile(src):
+            raise PatchError("berkas transplant tidak ada: %s" % src)
+        dst = os.path.join(dst_dir, name)
+        if os.path.exists(dst):
+            shutil.copyfile(dst, dst + ".nova-orig")
+        shutil.copyfile(src, dst)
+        # Pastikan berkas benar-benar terganti, bukan tertinggal versi lama.
+        if os.path.getsize(dst) != os.path.getsize(src):
+            raise PatchError("%s tidak tersalin utuh" % dst)
+
+
+def patch_sulog_minmax(ksu):
+    """`linux/minmax.h` baru ada di 5.6. Di 4.19 minmax ada di linux/kernel.h."""
+    sulog = os.path.join(ksu, "sulog")
+    if not os.path.isdir(sulog):
+        return
+    for name in sorted(os.listdir(sulog)):
+        if not name.endswith(".c"):
+            continue
+        p = os.path.join(sulog, name)
+        text = read(p)
+        if "<linux/minmax.h>" not in text:
+            continue
+        write(p, text.replace("#include <linux/minmax.h>",
+                              "/* 4.19: minmax.h baru ada di 5.6; di sini ada di kernel.h */\n"
+                              "#include <linux/kernel.h>"))
+
+
 def main(argv):
     if len(argv) != 3:
         print("pakai: ksu_nova_419.py <dir KernelSU/kernel> <dir kernel>", file=sys.stderr)
@@ -439,13 +511,15 @@ def main(argv):
         patch_file_wrapper(ksu)
         patch_pkg_observer(ksu)
         patch_cpu_spoof(ksu)
+        install_selinux_engine(ksu)
+        patch_sulog_minmax(ksu)
     except PatchError as e:
         print("[!] backport 4.19 gagal: %s" % e, file=sys.stderr)
         return 1
 
     with open(marker, "w", encoding="utf-8", newline="\n") as f:
         f.write("SukiSU-Nova backport untuk kernel 4.19 (lihat ksu_nova_419.py)\n")
-    print("  backport 4.19: 10 berkas ditambal")
+    print("  backport 4.19: 10 berkas ditambal + mesin SELinux sKernelSU dipasang")
     return 0
 
 

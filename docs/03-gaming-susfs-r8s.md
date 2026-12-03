@@ -117,7 +117,7 @@ corner OPP dari source hasil patch, jadi perubahannya terlihat di log.
 **Risiko nyata:** speed-bin ada karena silikon diuji per unit. Unit bin 3
 mungkin memang tidak stabil di 670 MHz. Tidak ada cara membuktikan stabilitas
 di runner; satu-satunya uji adalah pemakaian di perangkat. Rollback selalu
-possible dengan flash `boot.img` lama — zip ini tidak menyentuh `dtbo`/`vbmeta`.
+possible dengan flash `boot.img` lama — zip ini tidak menyentuh `dtbo`.
 
 CPU **tidak** di-OC/UV. Voltage LUT CPU berada di hardware OSM/EPSS dan dibaca
 lewat `readl_relaxed(REG_VOLT_LUT)` di `drivers/cpufreq/qcom-cpufreq-hw.c`;
@@ -143,7 +143,11 @@ C++ built-in type 'bool'` — kernel 4.19 tidak C23-clean.
 
 - Target: **SM-G781B** (S20 FE 5G), SoC SM8250 "kona".
 - Installer: `do.devicecheck=1` dengan satu entri, `device.name1=r8q`.
-- **DTBO dan vbmeta tidak ditimpa** — device tetap memakai DTBO firmware-nya sendiri.
+- **vbmeta DITULIS** (`toolkit/vbmeta/r8q-avb-disabled.img`, `flags=3`). Ini wajib:
+  `boot.img` hasil repack kehilangan tanda tangan AVB, jadi kalau vbmeta device masih
+  stock, bootloader menolak dan device berhenti di **download mode**. Gejala inilah
+  yang muncul di percobaan flash pertama.
+- **DTBO tidak ditimpa** — overlay panel/touch tetap milik firmware device.
 - **`r8s` tidak didukung.** S20 FE 4G (SM-G780F) memakai Exynos 990, bukan kona.
   Tree ini tidak punya DTS maupun defconfig `r8s` sama sekali, jadi `build.sh`
   menolak `DEVICE` selain `r8q` dan `package.sh` tidak mendaftarkan codename lain.

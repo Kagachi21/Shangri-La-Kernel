@@ -196,11 +196,13 @@ Default-nya **memperbaiki tiga kelemahan** paket aslinya:
 | Asli | Di toolkit ini |
 |---|---|
 | `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q` |
-| `dd` mentah ke `vbmeta` | blok dihapus, `vbmeta.img` dibuang dari zip |
+| `dd` mentah ke `vbmeta` | **dipertahankan** (wajib, lihat bawah) |
 | `dd` mentah ke `dtbo` | blok dihapus, `dtbo.img` dibuang dari zip |
 
-Perilaku asli: `./toolkit/package.sh --keep-dtbo --keep-vbmeta`
-(dengan `--keep-dtbo`, `dtbo.img` diambil dari hasil build, bukan dari template).
+Perilaku asli: `./toolkit/package.sh --keep-dtbo`
+(`--keep-dtbo` memakai `dtbo.img` hasil build, bukan dari template).
+`--no-vbmeta` mematikan penulisan vbmeta — hanya kalau kamu tahu device sudah
+punya vbmeta dengan verification disabled.
 
 ### Daftar device di `anykernel.sh`
 
@@ -221,11 +223,17 @@ Baris device lain di template dikomentari, bukan dihapus, supaya kelihatan apa y
 sengaja dimatikan. Menambahkan codename lain hanya akan membuat zip ter-flash di
 device yang tidak didukung kernel ini — jadi daftarnya sengaja satu.
 
-Kenapa `dtbo`/`vbmeta` **tidak** ikut ditulis: paket Shadow-One melakukan `dd` mentah ke
-keduanya, dan `dtbo.img`-nya hanya berisi overlay `r8q` (string model `SM-G781B REV01
-ENDC` / `ENDC_CHINA`). Kalau itu ditanam ke device lain, hasilnya paling baik tidak
-ngefek, paling buruk bootloop. Jadi paket kita membiarkan dtbo/vbmeta perangkat apa
-adanya.
+Kenapa `vbmeta` **wajib** ikut ditulis: `boot.img` hasil repack magiskboot tidak lagi
+punya tanda tangan AVB yang sah. Kalau `vbmeta` di device masih stock (verification
+aktif), bootloader menolak boot dan melempar device ke **download mode** — persis
+gejala "flash sukses tapi tidak mau boot". Karena itu zip membawa
+`toolkit/vbmeta/r8q-avb-disabled.img` (header AVB, `flags=3` = hashtree + verification
+disabled), file yang sama yang dipakai paket r8q yang sudah terbukti boot, dan menulisnya
+ke partisi `vbmeta`.
+
+Kenapa `dtbo` **tidak** ikut ditulis: `dtbo.img` bawaan paket lain hanya berisi overlay
+`r8q` (`SM-G781B REV01 ENDC` / `ENDC_CHINA`), dan menimpanya tidak diperlukan untuk
+mengganti kernel. Jadi dtbo dibiarkan apa adanya.
 
 ## Status SUSFS: eksperimental, default OFF
 
@@ -294,7 +302,7 @@ hanya untuk dibaca/direferensikan.
 | `build.sh --opt gaming` | GitHub Actions `ubuntu-24.04` | config terverifikasi lokal: `DEFAULT_BBR=y`, `DEFAULT_TCP_CONG="bbr"`, `CPU_BOOST=y`, `MSM_PERFORMANCE=y`, `IOSCHED_BFQ=y`, `NET_SCH_CAKE=y`, `ZRAM_DEF_COMP_ZSTD=y`, uclamp on, debug off |
 | `build.sh --susfs` | GitHub Actions run `46931734475` | **GAGAL** — ABI SUSFS v1.5.5 vs supercall v2 (lihat bagian di atas) |
 | `verify.sh` | hasil build CI + `Image.gz-dtb` Astral | 7 opsi wajib OK, gabungan dtb 3 blob terkonfirmasi |
-| `package.sh` | lokal (fixture Astral) + CI | zip 25 MB, `sh -n` lolos, dtbo/vbmeta terbuang |
+| `package.sh` | lokal (fixture Astral) + CI | zip 17 MB, `sh -n` lolos, `vbmeta.img` ikut, dtbo terbuang |
 | `package.sh --device "r8q"` | dry-run lokal + CI | `device.name1=r8q`, `name2..` dikomentari, dua blok `dd` hilang |
 | `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |

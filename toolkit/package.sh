@@ -3,7 +3,8 @@
 # package.sh - bungkus kernel jadi zip flashable AnyKernel3 (hardened)
 #
 # Default: devicecheck AKTIF untuk r8q saja (S20 FE 5G, SM-G781B, SM8250 kona),
-# dan blok dd ke dtbo/vbmeta DIBUANG supaya DTBO device tidak tertimpa.
+# vbmeta bawaan (AVB verification disabled) IKUT ditulis karena boot hasil repack
+# tidak akan lolos verifikasi terhadap vbmeta stock, dan dtbo TIDAK ditimpa.
 #
 # r8s sengaja TIDAK didaftarkan: r8s adalah S20 FE 4G (SM-G780F) berbasis
 # Exynos 990, platform yang sama sekali berbeda dari kona/SM8250. Source tree
@@ -38,7 +39,11 @@ OUTZIP="$ROOT/dist/kernel-r8q-$(date +%Y%m%d-%H%M).zip"
 DEVICE="r8q"
 LABEL=""
 KEEP_DTBO=0
-KEEP_VBMETA=0
+# WAJIB 1 untuk Samsung: boot yang sudah dimodifikasi tidak akan lolos verifikasi
+# AVB terhadap vbmeta stock, dan bootloader langsung melempar device ke download
+# mode. vbmeta bawaan (flags=3: hashtree + verification disabled) yang dipakai
+# paket r8q yang sudah terbukti boot ikut ditulis. Matikan dengan --no-vbmeta.
+KEEP_VBMETA=1
 PY="$(command -v python3 || command -v python)"
 
 die() { printf '\033[31m[!]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -56,6 +61,7 @@ while [ $# -gt 0 ]; do
     --label)       LABEL="$2"; shift 2 ;;
     --keep-dtbo)   KEEP_DTBO=1; shift ;;
     --keep-vbmeta) KEEP_VBMETA=1; shift ;;
+    --no-vbmeta)   KEEP_VBMETA=0; shift ;;
     -h|--help)     sed -n '2,16p' "$0"; exit 0 ;;
     *)             die "argumen tidak dikenal: $1" ;;
   esac
@@ -145,6 +151,26 @@ else
   say "dtb : dari template"
 fi
 
+# --------------------------------------------------------------- vbmeta
+# Paket r8q yang terbukti boot (Astral, Shadow) sama-sama menulis vbmeta
+# dengan flags=3 (AVB hashtree + verification disabled). Tanpa itu, boot.img
+# hasil repack gagal verifikasi dan device berhenti di download mode.
+if [ "$KEEP_VBMETA" = 1 ]; then
+  VBMETA_SRC="${VBMETA_IMG:-$HERE/vbmeta/r8q-avb-disabled.img}"
+  [ -f "$VBMETA_SRC" ] || die "vbmeta tidak ada: $VBMETA_SRC (pakai --no-vbmeta kalau memang tidak mau menulis vbmeta)"
+  "$PY" - "$VBMETA_SRC" <<'EOF' || die "vbmeta bukan image AVB yang valid"
+import sys
+d = open(sys.argv[1], 'rb').read(128)
+if d[:4] != b'AVB0':
+    sys.exit(1)
+flags = int.from_bytes(d[0x78:0x7c], 'big')
+print('  vbmeta flags = %d (%s)' % (flags, 'verification disabled' if flags & 2 else 'verification AKTIF'))
+sys.exit(0 if flags & 2 else 1)
+EOF
+  cp -f "$VBMETA_SRC" "$WORK/vbmeta.img"
+  say "vbmeta : ditulis ke partisi vbmeta ($(stat -c%s "$WORK/vbmeta.img") bytes)"
+fi
+
 # --------------------------------------------------------------- anykernel
 PATCH_ARGS=(--device "$DEVICE" --devicecheck 1)
 [ "$KEEP_DTBO" = 0 ]   && PATCH_ARGS+=(--drop-dtbo)
@@ -189,8 +215,12 @@ ok "selesai: $OUTZIP"
 printf '\n  %-14s %s\n' "ukuran" "$(du -h "$OUTZIP" | cut -f1)"
 printf '  %-14s %s\n' "sha256" "$(sha256sum "$OUTZIP" | cut -d' ' -f1)"
 printf '  %-14s %s\n' "device" "$DEVICE"
-printf '  %-14s %s\n' "dtbo/vbmeta" "$([ "$KEEP_DTBO" = 1 ] && echo 'DITIMPA' || echo 'dilewati') / $([ "$KEEP_VBMETA" = 1 ] && echo 'DITIMPA' || echo 'dilewati')"
+printf '  %-14s %s\n' "dtbo" "$([ "$KEEP_DTBO" = 1 ] && echo 'DITIMPA (hasil build)' || echo 'tidak disentuh')"
+printf '  %-14s %s\n' "vbmeta" "$([ "$KEEP_VBMETA" = 1 ] && echo 'DITULIS (verification disabled)' || echo 'tidak disentuh -> boot modif akan gagal AVB')"
 
-if [ "$KEEP_DTBO" = 1 ] || [ "$KEEP_VBMETA" = 1 ]; then
-  warn "kamu mempertahankan penimpaan mentah. Pastikan dtbo/vbmeta cocok dengan ROM target."
+if [ "$KEEP_VBMETA" = 0 ]; then
+  warn "--no-vbmeta: kalau vbmeta di device masih stock, boot.img hasil repack akan ditolak dan device masuk download mode."
+fi
+if [ "$KEEP_DTBO" = 1 ]; then
+  warn "--keep-dtbo: dtbo.img hasil build ditulis mentah. Pastikan cocok dengan ROM target."
 fi

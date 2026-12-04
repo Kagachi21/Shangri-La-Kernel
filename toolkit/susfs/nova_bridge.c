@@ -18,6 +18,7 @@
 
 #include <linux/kernel.h>
 #include <linux/cred.h>
+#include <linux/sched.h>
 #include <linux/errno.h>
 #include <linux/mm.h>
 #include <linux/slab.h>
@@ -86,6 +87,25 @@ struct n_kstat {
 	u32 err;
 };
 struct n_cmdline { char cmdline[N_CMDLINE]; u32 err; };
+
+/* The v1.5.5 namespace hooks expect these two predicates from the KernelSU
+ * glue. Nova does not expose the same helpers, so use the kernel-visible
+ * properties those hooks actually care about: a KSU-originated operation is
+ * a root operation, and a zygote-domain operation is zygote itself or one of
+ * its direct children before exec renames comm. */
+bool susfs_is_current_ksu_domain(void)
+{
+	return current_uid().val == 0;
+}
+
+bool susfs_is_current_zygote_domain(void)
+{
+	if (strstr(current->comm, "zygote"))
+		return true;
+	if (current->real_parent && strstr(current->real_parent->comm, "zygote"))
+		return true;
+	return false;
+}
 
 /* Resolve the real inode number. v1.5.x hashes its lists by i_ino, so
  * inventing an ino here would make every lookup by the hide hooks miss. */

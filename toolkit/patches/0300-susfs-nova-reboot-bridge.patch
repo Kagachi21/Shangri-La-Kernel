@@ -93,15 +93,14 @@ diff --git a/fs/Kconfig b/fs/Kconfig
 diff --git a/fs/Makefile b/fs/Makefile
 --- a/fs/Makefile
 +++ b/fs/Makefile
-@@ -5,6 +5,8 @@
- # 14 Sep 2000, Christoph Hellwig <hch@infradead.org>
- # Rewritten to use lists instead of if-statements.
- #
-+
+@@ -18,5 +18,7 @@
 +obj-$(CONFIG_KSU_SUSFS) += susfs_nova_bridge.o
- 
- obj-y :=	open.o read_write.o file_table.o super.o \
- 		char_dev.o stat.o exec.o pipe.o namei.o fcntl.o \
++
+ ifeq ($(CONFIG_BLOCK),y)
+ obj-y +=	buffer.o block_dev.o direct-io.o mpage.o
+ else
+ obj-y +=	no-block.o
+ endif
 diff --git a/kernel/reboot.c b/kernel/reboot.c
 --- a/kernel/reboot.c
 +++ b/kernel/reboot.c
@@ -128,7 +127,7 @@ new file mode 100644
 +++ b/fs/susfs_nova_bridge.c
 --- 
 +++ 
-@@ -0,0 +1,414 @@
+@@ -0,0 +1,434 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * SukiSU-Nova <-> SUSFS 4.19 protocol bridge.
@@ -149,6 +148,7 @@ new file mode 100644
 +
 +#include <linux/kernel.h>
 +#include <linux/cred.h>
++#include <linux/sched.h>
 +#include <linux/errno.h>
 +#include <linux/mm.h>
 +#include <linux/slab.h>
@@ -217,6 +217,25 @@ new file mode 100644
 +	u32 err;
 +};
 +struct n_cmdline { char cmdline[N_CMDLINE]; u32 err; };
++
++/* The v1.5.5 namespace hooks expect these two predicates from the KernelSU
++ * glue. Nova does not expose the same helpers, so use the kernel-visible
++ * properties those hooks actually care about: a KSU-originated operation is
++ * a root operation, and a zygote-domain operation is zygote itself or one of
++ * its direct children before exec renames comm. */
++bool susfs_is_current_ksu_domain(void)
++{
++	return current_uid().val == 0;
++}
++
++bool susfs_is_current_zygote_domain(void)
++{
++	if (strstr(current->comm, "zygote"))
++		return true;
++	if (current->real_parent && strstr(current->real_parent->comm, "zygote"))
++		return true;
++	return false;
++}
 +
 +/* Resolve the real inode number. v1.5.x hashes its lists by i_ino, so
 + * inventing an ino here would make every lookup by the hide hooks miss. */

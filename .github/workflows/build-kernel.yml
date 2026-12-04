@@ -73,7 +73,9 @@ env:
   LOCALVER: ${{ inputs.localversion || ':ShangriLa-Ctarnidd' }}
   KSU: ${{ inputs.ksu || 'true' }}
   KSU_SOURCE: ${{ inputs.ksu_source || 'sukisu-nova' }}
-  SUSFS: ${{ inputs.susfs || 'false' }}
+  # Push event tidak mengisi `inputs.*`, jadi default di sini yang dipakai.
+  # workflow_dispatch tetap bisa mengesampingkan lewat input susfs=false.
+  SUSFS: ${{ inputs.susfs || 'true' }}
   GPU_TUNED: ${{ inputs.gpu_tuned || 'false' }}
   GPU_683: ${{ inputs.gpu_683 || 'false' }}
   CFI: ${{ inputs.cfi || 'false' }}

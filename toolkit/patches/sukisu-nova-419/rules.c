@@ -241,12 +241,14 @@ out_flush:
 	smp_mb();
 	reset_avc_cache();
 #ifdef CONFIG_KSU_SUSFS
-    // Allow umount in zygote process without installing zygisk
-    //ksu_allow(db, "zygote", "labeledfs", "filesystem", "unmount");
-    susfs_set_priv_app_sid();
-    susfs_set_init_sid();
-    susfs_set_ksu_sid();
-    susfs_set_zygote_sid();
+    // Empat panggilan di bawah ini milik sKernelSU v3.3 + SUSFS v2.x:
+    //   susfs_set_priv_app_sid(), susfs_set_init_sid(),
+    //   susfs_set_ksu_sid(), susfs_set_zygote_sid()
+    // SUSFS v1.5.5 yang dipakai build ini tidak punya konsep SID dan tidak
+    // mendeklarasikan fungsi-fungsi itu, jadi dipanggil akan jadi implicit
+    // declaration (error dengan -Werror). SukiSU-Nova juga tidak memakai
+    // SID bookkeeping itu. Jembatan 0300 sudah menangani perintah SUSFS
+    // yang memang ada di v1.5.5, jadi blok ini sengaja dikosongkan.
 #endif
 #endif
 }

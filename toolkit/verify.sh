@@ -61,15 +61,26 @@ for k in "${REQUIRED[@]}"; do
   fi
 done
 
-# SUSFS + KPM adalah kontrak ketika varian diminta dengan SUSFS nyala.
-# Keduanya harus lolos daftar config efektif, bukan sekadar muncul sebagai
-# string di Image (Nova selalu membawa susfs_extension.c).
-if [ "${EXPECT_SUSFS:-0}" = 1 ]; then
-  echo
-  echo "${CYN}== opsi SUSFS/KPM (wajib) ==${RST}"
-  for k in KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_KSTAT KSU_SUSFS_SPOOF_UNAME \
-           KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-           KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS KPM KALLSYMS KALLSYMS_ALL; do
+echo
+echo "${CYN}== opsi SUSFS ==${RST}"
+SUSFS_EXPECTED="${EXPECT_SUSFS:-0}"
+SUSFS_OPTIONS=(KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_KSTAT KSU_SUSFS_SPOOF_UNAME
+               KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+               KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS)
+for k in "${SUSFS_OPTIONS[@]}"; do
+  actual=0
+  if "$PY" "$HERE/lib/extract.py" check "$CFG" "$k" >/dev/null 2>&1; then actual=1; fi
+  if [ "$actual" = "$SUSFS_EXPECTED" ]; then
+    printf '  %sOK%s   CONFIG_%s=%s\n' "$GRN" "$RST" "$k" "$actual"
+  else
+    printf '  %sMISS%s CONFIG_%s (diharapkan %s, ditemukan %s)\n' \
+      "$RED" "$RST" "$k" "$SUSFS_EXPECTED" "$actual"
+    FAIL=1
+  fi
+done
+if [ "$SUSFS_EXPECTED" = 1 ]; then
+  echo "${CYN}== opsi KPM untuk SUSFS (wajib) ==${RST}"
+  for k in KPM KALLSYMS KALLSYMS_ALL; do
     if "$PY" "$HERE/lib/extract.py" check "$CFG" "$k" >/dev/null 2>&1; then
       printf '  %sOK%s   CONFIG_%s\n' "$GRN" "$RST" "$k"
     else

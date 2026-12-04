@@ -139,8 +139,9 @@ dan lebih agresif, bukan bagian varian tuned.
 zip dari tab Artifacts, pakai ini — tidak perlu clone kernel 2,4 GB:
 
 ```bash
-python toolkit/lib/audit_zip.py kernel-r8q-67.zip                 # varian stock
-python toolkit/lib/audit_zip.py kernel-r8q-67.zip --expect-tuned  # varian OC+UV
+python toolkit/lib/audit_zip.py kernel-r8q-67.zip                          # stock, SUSFS mati
+python toolkit/lib/audit_zip.py kernel-r8q-67.zip --expect-tuned           # tuned, SUSFS mati
+python toolkit/lib/audit_zip.py kernel-r8q-67.zip --expect-susfs           # stock, SUSFS aktif
 ```
 
 Yang dibaca bukan file config di repo, tapi **IKCONFIG di dalam `Image`** dan

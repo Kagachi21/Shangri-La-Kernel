@@ -71,11 +71,10 @@ env:
   # Spasi di sana bikin `uname -r` dan insmod rapuh.
   KERNEL_TITLE: "Shangri-La Ctarnidd of the Abyss"
   LOCALVER: ${{ inputs.localversion || ':ShangriLa-Ctarnidd' }}
-  KSU: ${{ inputs.ksu || 'true' }}
   KSU_SOURCE: ${{ inputs.ksu_source || 'sukisu-nova' }}
-  # Push event tidak mengisi `inputs.*`, jadi default di sini yang dipakai.
-  # workflow_dispatch tetap bisa mengesampingkan lewat input susfs=false.
-  SUSFS: ${{ inputs.susfs || 'true' }}
+  # Push memakai default aman; workflow_dispatch harus tetap menghormati false.
+  KSU: ${{ github.event_name == 'push' || inputs.ksu }}
+  SUSFS: ${{ github.event_name == 'push' || inputs.susfs }}
   GPU_TUNED: ${{ inputs.gpu_tuned || 'false' }}
   GPU_683: ${{ inputs.gpu_683 || 'false' }}
   CFI: ${{ inputs.cfi || 'false' }}

@@ -2,7 +2,7 @@
 """Audit satu zip kernel hasil build (AnyKernel3) tanpa perlu men-flash.
 
     python toolkit/lib/audit_zip.py kernel-r8q-67.zip
-    python toolkit/lib/audit_zip.py kernel-r8q-67.zip --expect-tuned
+    python toolkit/lib/audit_zip.py kernel-r8q-67.zip --expect-tuned --expect-susfs
 
 Yang diperiksa:
 
@@ -51,18 +51,19 @@ REQUIRED = {
     # yang membuat kegagalan itu terlihat.
     'CONFIG_KPROBES': 'y',
     'CONFIG_KSU': 'y',
-    # SUSFS v1.5.5 + jembatan ABI Nova. Tanpa ini kernel hanya membawa
-    # string susfs_extension.c (UI), bukan mesin sembunyi root.
-    'CONFIG_KSU_SUSFS': 'y',
-    'CONFIG_KSU_SUSFS_SUS_PATH': 'y',
-    'CONFIG_KSU_SUSFS_SUS_KSTAT': 'y',
-    'CONFIG_KSU_SUSFS_SPOOF_UNAME': 'y',
-    'CONFIG_KSU_SUSFS_OPEN_REDIRECT': 'y',
-    'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG': 'y',
-    'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS': 'y',
     # KPM sesuai panduan instalasi SukiSU-Nova untuk device non-GKI.
     'CONFIG_KPM': 'y',
 }
+
+SUSFS_CONFIGS = [
+    'CONFIG_KSU_SUSFS',
+    'CONFIG_KSU_SUSFS_SUS_PATH',
+    'CONFIG_KSU_SUSFS_SUS_KSTAT',
+    'CONFIG_KSU_SUSFS_SPOOF_UNAME',
+    'CONFIG_KSU_SUSFS_OPEN_REDIRECT',
+    'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG',
+    'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS',
+]
 
 # Harus tetap mati. Dua kelompok:
 #
@@ -201,13 +202,18 @@ def gpu_tables(dtb_path):
     return out
 
 
-def check_config(cfg_text):
+def check_config(cfg_text, expect_susfs=False):
     d = extract.config_dict(cfg_text)
     bad = []
     for sym, want in REQUIRED.items():
         got = d.get(sym, 'n')
         if got != want:
             bad.append((sym, want, got))
+    expected_susfs = 'y' if expect_susfs else 'n'
+    for sym in SUSFS_CONFIGS:
+        got = d.get(sym, 'n')
+        if got != expected_susfs:
+            bad.append((sym, expected_susfs, got))
     for sym in EXPECT_ON:
         if d.get(sym) != 'y':
             bad.append((sym, 'y', d.get(sym, 'n')))
@@ -226,6 +232,8 @@ def main(argv):
     ap.add_argument('zip')
     ap.add_argument('--expect-tuned', action='store_true',
                     help='wajibkan tabel GPU = hasil --gpu-tuned')
+    ap.add_argument('--expect-susfs', action='store_true',
+                    help='wajibkan opsi SUSFS aktif; default memastikan semuanya mati')
     a = ap.parse_args(argv[1:])
 
     tmp = tempfile.mkdtemp(prefix='audit-')
@@ -248,9 +256,14 @@ def main(argv):
     if not cfg:
         print('  !! IKCONFIG tidak ditemukan')
         return 1
-    _d, bad = check_config(cfg)
+    _d, bad = check_config(cfg, expect_susfs=a.expect_susfs)
     for sym in REQUIRED:
         print('  %s %s' % ('OK  ' if _d.get(sym) == 'y' else 'FAIL', sym))
+    expected_susfs = 'y' if a.expect_susfs else 'n'
+    for sym in SUSFS_CONFIGS:
+        got = _d.get(sym, 'n')
+        print('  %s %s (harus %s)' %
+              ('OK  ' if got == expected_susfs else 'FAIL', sym, expected_susfs))
     for sym in EXPECT_ON:
         print('  %s %s (harus nyala)' % ('OK  ' if _d.get(sym) == 'y' else 'FAIL', sym))
     for sym, want in EXPECT_VAL.items():

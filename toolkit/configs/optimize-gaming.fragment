@@ -48,6 +48,9 @@ CONFIG_HZ_300=y
 
 # ---------------------------------------------------------------- Memori / I/O
 CONFIG_IOSCHED_BFQ=y
+# BFQ_GROUP_IOSCHED depends on IOSCHED_BFQ and BLK_CGROUP, so enable it only
+# for this profile after IOSCHED_BFQ has been selected.
+CONFIG_BFQ_GROUP_IOSCHED=y
 # Kyber ADA di block/Kconfig.iosched dan aman dikompilasi. Default scheduler
 # tetap SSG karena tree ini tidak punya simbol CONFIG_DEFAULT_IOSCHED sama
 # sekali; kyber bisa dipilih lewat sysfs/cmdline. JANGAN mq-deadline:

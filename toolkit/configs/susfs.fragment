@@ -1,7 +1,14 @@
-# SUSFS untuk KernelSU (sKernelSU v3.3.1+)
-# Semua simbol di bawah ada di kernel/Kconfig milik sKernelSU.
-# Yang mahal/eksperimental sengaja dimatikan supaya tidak menambah overhead
-# dan tidak butuh hook tambahan yang belum diporting ke tree ini.
+# SUSFS v1.5.5 non-GKI untuk kernel 4.19 + SukiSU-Nova.
+#
+# Simbol-simbol ini didefinisikan oleh patch
+# toolkit/patches/0300-susfs-nova-reboot-bridge.patch (fs/Kconfig), bukan oleh
+# KSU — SukiSU-Nova v3.0.0 tidak punya CONFIG_KSU_SUSFS di Kconfig-nya.
+# Jembatan 0300 menerjemahkan ABI reboot v2 milik ksud ke fungsi v1.5.5.
+#
+# Yang dinyalakan: inti SUSFS + fitur yang benar-benar ada di patch 4.19.
+# Yang dimatikan: auto-hide mount (butuh KSU magic mount v2), SUS_SU, dan
+# overlayfs auto-spoof — semuanya tidak ada di patch 4.19 dan hanya menambah
+# kerja di jalur mount / file lookup.
 CONFIG_KSU_SUSFS=y
 CONFIG_KSU_SUSFS_SUS_PATH=y
 CONFIG_KSU_SUSFS_SUS_MOUNT=y
@@ -10,7 +17,11 @@ CONFIG_KSU_SUSFS_SPOOF_UNAME=y
 CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
 CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
 CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
-# CONFIG_KSU_SUSFS_ENABLE_LOG is not set
-# CONFIG_KSU_SUSFS_SUS_MAP is not set
-# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set
-# CONFIG_KSU_SUSFS_SUS_MEMFD is not set
+CONFIG_KSU_SUSFS_TRY_UMOUNT=y
+CONFIG_KSU_SUSFS_ENABLE_LOG=y
+# CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT is not set
+# CONFIG_KSU_SUSFS_SUS_OVERLAYFS is not set
+# CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT is not set
+# CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT is not set
+# CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT is not set
+# CONFIG_KSU_SUSFS_SUS_SU is not set

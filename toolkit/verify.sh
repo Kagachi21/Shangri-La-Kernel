@@ -61,6 +61,24 @@ for k in "${REQUIRED[@]}"; do
   fi
 done
 
+# SUSFS + KPM adalah kontrak ketika varian diminta dengan SUSFS nyala.
+# Keduanya harus lolos daftar config efektif, bukan sekadar muncul sebagai
+# string di Image (Nova selalu membawa susfs_extension.c).
+if [ "${EXPECT_SUSFS:-0}" = 1 ]; then
+  echo
+  echo "${CYN}== opsi SUSFS/KPM (wajib) ==${RST}"
+  for k in KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_KSTAT KSU_SUSFS_SPOOF_UNAME \
+           KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+           KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS KPM KALLSYMS KALLSYMS_ALL; do
+    if "$PY" "$HERE/lib/extract.py" check "$CFG" "$k" >/dev/null 2>&1; then
+      printf '  %sOK%s   CONFIG_%s\n' "$GRN" "$RST" "$k"
+    else
+      printf '  %sMISS%s CONFIG_%s\n' "$RED" "$RST" "$k"
+      FAIL=1
+    fi
+  done
+fi
+
 echo
 echo "${CYN}== opsi tuning (informasi) ==${RST}"
 for k in KFENCE INIT_ON_ALLOC_DEFAULT_ON TCP_CONG_BBR DEFAULT_TCP_CONG CPU_FREQ_DEFAULT_GOV_SCHEDUTIL LTO_CLANG KSU_SUSFS \

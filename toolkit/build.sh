@@ -18,7 +18,7 @@
 #   ./toolkit/build.sh                     # resep upstream + optimasi 'safe'
 #   ./toolkit/build.sh --opt gaming        # profil gaming (safe+extra+gaming)
 #   ./toolkit/build.sh --opt extra         # optimasi tambahan
-#   ./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
+#   ./toolkit/build.sh --opt off           # tanpa profil tuning; fitur wajib tetap aktif
 #   ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS
 #   ./toolkit/build.sh --swappiness        # aktifkan patch swappiness=188 (default mati)
 #   ./toolkit/build.sh --gpu-tuned         # GPU 670 MHz semua bin + UV 441 MHz
@@ -89,12 +89,12 @@ DO_CFI=0
 DO_SEC=1
 DO_CLEAN=0
 LOCALVER_OVERRIDE=""
-# Sumber KernelSU. User memakai manager SukiSU-Nova, jadi default-nya
-# SukiSU-Nova v3.0.0 (sudah membawa ekstensi SUSFS). Fallback ke submodule
-# pin notKernel (sKernelSU v3.3.0-25) lewat KSU_SOURCE=skernel.
-# Default kembali ke pin notKernel: SukiSU-Nova v3.0.0 gagal compile di 4.19
-# (struct seccomp.filter, __NR_reboot, MODULE_IMPORT_NS — API GKI >= 5.9).
-# Opsi KSU_SOURCE=sukisu-nova tetap ada untuk eksperimen backport.
+# Sumber KernelSU. Workflow CI default ke SukiSU-Nova v3.0.0, sementara build
+# lokal default ke submodule pin notKernel (sKernelSU v3.3.0-25).
+# Build lokal tetap memakai pin notKernel yang konservatif. SukiSU-Nova v3.0.0
+# (rilis terbaru saat ini) memiliki backport 4.19 di bawah; compile/link sudah
+# terverifikasi, tetapi belum diuji boot pada perangkat. Workflow CI memilihnya
+# secara default; gunakan KSU_SOURCE=sukisu-nova untuk memilihnya secara lokal.
 KSU_SOURCE="${KSU_SOURCE:-skernel}"
 case "$KSU_SOURCE" in
   sukisu-nova)
@@ -289,52 +289,35 @@ fi
 # Patch SUSFS sisi kernel (fs/susfs.c + hook di vfs/proc/overlayfs).
 #
 # KENAPA ADA PEMERIKSAAN VERSI DI SINI
-# SUSFS punya dua sisi: patch kernel (fs/susfs.c + hook) dan lem di sisi
-# KernelSU yang menerjemahkan perintah dari userspace. Keduanya harus memakai
-# nomor perintah DAN bentuk struct yang sama.
+# SUSFS punya dua sisi: patch kernel (fs/susfs.c + hook) dan protokol userspace.
+# Patch kernel untuk 4.19 yang tersedia (upstream branch kernel-4.19 dan salinan
+# di toolkit/susfs/) adalah v1.5.5 — tidak ada v2.x untuk 4.19.
 #
-#   - Patch kernel untuk 4.19 yang tersedia (upstream, branch kernel-4.19,
-#     dan salinan di toolkit/susfs/) adalah **v1.5.5**. Tidak ada v2.x untuk
-#     4.19 — diperiksa 2026-12-04 di gitlab.com/simonpunk/susfs4ksu.
-#   - sKernelSU v3.3.0-25 membawa lem **v2.x**: ia memanggil
-#     susfs_show_version(), susfs_get_enabled_features(), susfs_show_variant(),
-#     susfs_set_avc_log_spoofing(), susfs_add_sus_path_loop(),
-#     susfs_start_sdcard_monitor_fn(), susfs_is/set_current_proc_umounted().
-#     Tidak satu pun dari itu ada di v1.5.5 -> link vmlinux gagal
-#     (undefined symbol), dan walaupun dipaksa jalan, struct
-#     st_susfs_version/st_susfs_variant yang dipertukarkan beda layout.
-#   - SukiSU-Nova v3.0.0 tidak punya CONFIG_KSU_SUSFS sama sekali. Yang ada
-#     hanya kernel/extension/susfs_extension.c, yaitu jembatan UI manager ke
-#     `ksud susfs status` — bukan dukungan kernel.
+# SukiSU-Nova v3.x mengirim perintah lewat reboot(0xDEADBEEF, 0xFAFAFAFA, cmd,
+# payload), yaitu ABI v2. toolkit/patches/0300-susfs-nova-reboot-bridge.patch
+# menerjemahkan perintah yang memang ada di v1.5.5 (sus_path, sus_kstat, uname,
+# open_redirect, cmdline, log) dan membiarkan sisanya menjawab 126 = "tidak
+# didukung", persis seperti yang diharapkan ksud Nova.
 #
-# Jadi menyalakan --susfs hari ini menghasilkan kernel yang gagal di link atau
-# (kalau dipaksa) SUSFS yang melaporkan versi salah ke userspace. Lebih baik
-# berhenti di sini dengan pesan jelas daripada mengirim zip yang tidak boot.
-# SUSFS_EXPERIMENTAL=1 melewati pemeriksaan ini untuk yang mau memport sendiri.
+# sKernelSU v3.3.x TIDAK memakai jembatan itu — ia memanggil simbol v2.x
+# (susfs_show_version, dst) langsung. Guard ini tetap dipertahankan untuk
+# KSU_SOURCE=skernel supaya link error tidak terjadi diam-diam.
 if [ "$DO_SUSFS" = 1 ]; then
   [ "$DO_KSU" = 1 ] || die "SUSFS membutuhkan KernelSU (jangan pakai --no-ksu)"
   SUSFS_PATCH="$HERE/susfs/50_add_susfs_in_kernel-4.19-samsung.patch"
   [ -f "$SUSFS_PATCH" ] || die "patch SUSFS tidak ada: $SUSFS_PATCH"
 
-  if [ "${SUSFS_EXPERIMENTAL:-0}" != 1 ]; then
-    if ! grep -rqs "config KSU_SUSFS" "$KSU_DIR/kernel/Kconfig"; then
-      die "SUSFS: $KSU_SOURCE tidak punya CONFIG_KSU_SUSFS di kernel/Kconfig.
-     SukiSU-Nova v3.0.0 tidak mendukung SUSFS sisi kernel (hanya punya
-     kernel/extension/susfs_extension.c = jembatan UI manager, bukan hook).
-     Pakai KSU_SOURCE=skernel, atau kirim --no-susfs."
-    fi
+  if [ "$KSU_SOURCE" != "sukisu-nova" ] && [ "${SUSFS_EXPERIMENTAL:-0}" != 1 ]; then
     if grep -rqs "susfs_show_version\|susfs_get_enabled_features" "$KSU_DIR/kernel"; then
-      die "SUSFS: versi tidak cocok.
-     $KSU_SOURCE memakai API SUSFS v2.x (susfs_show_version, dst).
-     Patch kernel 4.19 yang tersedia hanya v1.5.5 (tidak ada v2.x untuk 4.19).
-     Selisihnya bukan cuma nama fungsi: struct st_susfs_version /
-     st_susfs_variant / st_susfs_enabled_features yang dipertukarkan dengan
-     userspace beda layout, jadi memaksa link akan menghasilkan SUSFS yang
-     melaporkan data salah.
-     Kalau kamu memang mau memport sendiri: SUSFS_EXPERIMENTAL=1."
+      die "SUSFS: $KSU_SOURCE memakai glue v2.x yang tidak ada di patch v1.5.5.
+     Pakai KSU_SOURCE=sukisu-nova (jembatan 0300), atau --no-susfs.
+     SUSFS_EXPERIMENTAL=1 untuk memaksa."
     fi
-  else
-    warn "SUSFS_EXPERIMENTAL=1 — pemeriksaan versi dilewati, hasil belum tentu jalan"
+  fi
+  if [ "$KSU_SOURCE" = "sukisu-nova" ]; then
+    ok "SUSFS: Nova v2 reboot ABI -> jembatan v1.5.5 (patch 0300)"
+  elif [ "${SUSFS_EXPERIMENTAL:-0}" = 1 ]; then
+    warn "SUSFS_EXPERIMENTAL=1 — pemeriksaan versi dilewati"
   fi
 
   say "apply SUSFS (kernel-side hooks, v1.5.5)"
@@ -355,6 +338,11 @@ apply_patches() {
         if [ "$DO_SWAPPINESS" != 1 ]; then say "lewati: $b (--no-swappiness)"; continue; fi ;;
       0200-fs-dcache-vfs-cache-pressure-50.patch)
         if [ "$OPT" != "gaming" ]; then say "lewati: $b (hanya profil gaming/tuned)"; continue; fi ;;
+      0300-susfs-nova-reboot-bridge.patch)
+        if [ "$DO_SUSFS" != 1 ] || [ "$KSU_SOURCE" != "sukisu-nova" ]; then
+          say "lewati: $b (hanya untuk SUSFS + SukiSU-Nova)"
+          continue
+        fi ;;
     esac
     say "apply patch: $b"
     patch -p1 -d "$KERNEL_DIR" --forward --no-backup-if-mismatch < "$p" >/dev/null \
@@ -507,32 +495,30 @@ apply_opt() {
   apply_fragment "$HERE/configs/optimize-$1.fragment"
 }
 
-# URUTAN PENTING. optimize-features.fragment HARUS paling akhir.
+# Urutan: profil dipasang lebih dulu, fitur wajib/kompatibilitas paling akhir.
+# Opsi yang bergantung pada profil tertentu (BFQ_GROUP_IOSCHED) berada di
+# optimize-gaming.fragment setelah IOSCHED_BFQ; stock tidak meminta BFQ.
 #
-# Bukti run 47161923511: `check_effective` melaporkan
-#   CONFIG_BFQ_GROUP_IOSCHED=y -> jadi '# CONFIG_BFQ_GROUP_IOSCHED is not set'
-# Penyebabnya bukan Kconfig, tapi urutan. `config BFQ_GROUP_IOSCHED` bergantung
-# pada `IOSCHED_BFQ && BLK_CGROUP`. IOSCHED_BFQ baru dinyalakan oleh
-# optimize-gaming.fragment, jadi saat features di-apply lebih dulu, olddefconfig
-# melihat dependency-nya belum terpenuhi dan membuang simbolnya. Sesudah itu
-# tidak ada yang menyalakannya lagi — gaming cuma menyentuh IOSCHED_BFQ.
-# Aturan umumnya: fragment yang punya `depends on` harus di-apply SETELAH
-# fragment yang memenuhi dependency-nya.
-#
-# features juga dipasang untuk opt=safe, bukan cuma extra/gaming. Isinya bukan
-# tuning: SECCOMP (celah keamanan + syarat kode seccomp KernelSU hidup),
-# KALLSYMS_ALL (hook KernelSU/NoMount cari simbol internal), WBT, CPU_BOOST.
-# Semua itu harus ada di semua varian, termasuk yang paling konservatif.
+# Fitur prasyarat/kompatibilitas selalu dipasang, bahkan dengan opt=off:
+# SECCOMP, KPROBES (KernelSU), KALLSYMS_ALL, dan CPU_ISOLATION. BFQ group
+# sengaja hanya ada di gaming karena stock tidak mengaktifkan IOSCHED_BFQ.
 case "$OPT" in
   safe)   apply_opt safe;   apply_opt features ;;
   extra)  apply_opt safe; apply_opt extra;  apply_opt features ;;
   gaming) apply_opt safe; apply_opt extra; apply_opt gaming; apply_opt features ;;
-  off)    say "optimasi: mati (config apa adanya dari repo)" ;;
+  off)    say "profil tuning: mati"; apply_opt features ;;
 esac
 
 # SUSFS harus setelah ksu.config (CONFIG_KSU) dan setelah olddefconfig.
 if [ "$DO_SUSFS" = 1 ]; then
   apply_fragment "$HERE/configs/susfs.fragment"
+fi
+
+# Panduan instalasi SukiSU-Nova: KPM butuh CONFIG_KPM=y, dan untuk non-GKI
+# juga KALLSYMS + KALLSYMS_ALL. Keduanya di-select oleh KPM di Kconfig Nova,
+# tapi ditulis eksplisit supaya audit bisa memeriksanya.
+if [ "$DO_KSU" = 1 ] && [ "$KSU_SOURCE" = "sukisu-nova" ]; then
+  apply_fragment "$HERE/configs/kpm-nova.fragment"
 fi
 
 # CFI butuh LTO_CLANG dari profil gaming, jadi dipasang paling akhir.
@@ -579,11 +565,11 @@ check_effective() {
   if [ "$bad" = 0 ]; then
     ok "semua $n flag fragment berlaku apa adanya"
   else
-    warn "ada flag fragment yang tidak berlaku — lihat baris di atas"
+    warn "ada flag fragment yang tidak berlaku — hentikan sebelum kompilasi"
   fi
-  return 0
+  return "$bad"
 }
-check_effective
+check_effective || die "Kconfig tidak menerima flag fragment; perbaiki peringatan di atas"
 
 # IKCONFIG TIDAK dibaca dari .config: kernel/kernel/Makefile:132 menggzip
 # arch/arm64/configs/stock-defconfig (file tetap). syncconfig saja tidak cukup —

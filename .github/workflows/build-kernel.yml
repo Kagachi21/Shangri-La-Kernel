@@ -33,9 +33,9 @@ on:
         options: ["skernel", "sukisu-nova"]
         default: "sukisu-nova"
       susfs:
-        description: "SUSFS (eksperimental; butuh ksu_source=skernel)"
+        description: "SUSFS v1.5.5 + jembatan ABI Nova (butuh ksu_source=sukisu-nova)"
         type: boolean
-        default: false
+        default: true
       gpu_tuned:
         description: "GPU tuned: 670 MHz semua bin + UV 441 MHz"
         type: boolean
@@ -173,7 +173,7 @@ jobs:
           args=(--device "$DEVICE" --variant "${{ matrix.variant }}")
           [ -n "$LOCALVER" ] && args+=(--localversion "$LOCALVER")
           [ "$KSU" != "true" ] && args+=(--no-ksu)
-          [ "$SUSFS" != "true" ] && args+=(--no-susfs)
+          if [ "$SUSFS" = "true" ]; then args+=(--susfs); else args+=(--no-susfs); fi
           [ "$GPU_683" = "true" ] && args+=(--gpu-683)
           [ "$CFI" = "true" ] && args+=(--cfi)
           KSU_SOURCE="$KSU_SOURCE" USE_CCACHE=1 bash toolkit/build.sh "${args[@]}"

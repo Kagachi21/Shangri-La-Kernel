@@ -107,30 +107,31 @@ sudo apt install -y build-essential bc bison flex libssl-dev libelf-dev \
 ./toolkit/build.sh                     # resep upstream + optimasi safe
 ./toolkit/build.sh --opt gaming        # profil gaming (default di CI)
 ./toolkit/build.sh --opt extra         # optimasi tambahan
-./toolkit/build.sh --opt off           # persis upstream, tanpa optimasi
+./toolkit/build.sh --opt off           # tanpa profil tuning; fitur wajib tetap aktif
 ./toolkit/build.sh --no-ksu            # buang KernelSU (sekaligus SUSFS)
 ./toolkit/build.sh --no-susfs          # KernelSU tanpa SUSFS (default)
 ./toolkit/build.sh --no-swappiness     # tanpa patch swappiness=188
-./toolkit/build.sh --gpu-tuned          # OC+UV sekaligus, satu set angka (dianjurkan)
+./toolkit/build.sh --gpu-tuned          # 670 MHz max non-bin0 + UV ringan di 441.6 MHz
 ./toolkit/build.sh --gpu-oc             # OC GPU satu tingkat saja (ekperimental)
-./toolkit/build.sh --gpu-uv             # UV 2 OPP GPU saja (ekperimental)
+./toolkit/build.sh --gpu-uv             # UV OPP 441.6 MHz saja (eksperimental)
 ./toolkit/build.sh --cfi               # CFI clang + permissive (ekperimental)
 KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh  # opsional: sKernelSU v3.3.1+63
 ./toolkit/build.sh --localversion ":Lycaon"
 
-### GPU tuned: OC dan UV jadi satu
+### GPU tuned: peningkatan terbatas + UV ringan
 
-`--gpu-tuned` (atau input `gpu_tuned` di CI) menggabungkan keduanya dengan
-pasangan frekuensi/tegangan yang sudah dihitung, bukan dua operasi ditumpuk:
+`--gpu-tuned` (atau `--variant tuned`) memakai setelan konservatif berikut,
+bukan OC 840 MHz:
 
 | speed-bin | asal | hasil tuned |
 |---|---|---|
 | 0 | 840 @ 278 | 840 @ 278 (puncak tabel, tidak di-UV) |
-| 1 / 2 / 4 | 670 @ 262 | **840 @ 262** (+170 MHz, tegangan sama) |
-| 3 | 525 @ 192 | **670 @ 230** (+145 MHz, +1 corner) |
+| 1 / 2 / 4 | 670 @ 262 | 670 @ 262 (tidak berubah) |
+| 3 | 525 @ 192 | **670 @ 262** (+145 MHz; memakai corner OPP 670 stock) |
 
-Bus DDR untuk 840 dan 670 sama-sama level 11, jadi tidak ada corner bus baru.
-Kalau butuh kontrol terpisah, `--gpu-oc` dan `--gpu-uv` masih ada.
+UV hanya mengubah OPP 441.6 MHz dari corner 80 ke 64; OPP puncak tidak
+diturunkan. Bin 0 tetap 840 MHz sesuai tabel stock. `--gpu-oc` sengaja terpisah
+dan lebih agresif, bukan bagian varian tuned.
 
 ## Audit zip hasil CI sebelum di-flash
 
@@ -153,10 +154,10 @@ sebagai gate sebelum rilis.
 
 `--opt` menerima `off | safe | extra | gaming`. `gaming` menjalankan `safe` → `extra` →
 `gaming` berturut-turut, jadi isinya superset keduanya. `optimize-features.fragment`
-selalu dipasang **paling akhir** di semua level (termasuk `safe`), karena isinya
-bukan tuning melainkan syarat: `SECCOMP`, `KALLSYMS_ALL`, WBT, `CPU_BOOST`, dan
-`BFQ_GROUP_IOSCHED` — yang terakhir butuh `IOSCHED_BFQ` dari fragment `gaming`
-sudah menyala lebih dulu.
+selalu dipasang **paling akhir**, termasuk saat `--opt off`, untuk fitur prasyarat
+KernelSU/kompatibilitas (`SECCOMP`, `KPROBES`, `KALLSYMS_ALL`, `CPU_ISOLATION`).
+`BFQ_GROUP_IOSCHED` hanya diminta profil gaming, setelah `IOSCHED_BFQ` diaktifkan.
+Build berhenti sebelum kompilasi penuh bila Kconfig menolak flag yang diminta.
 
 ## Overlay optimasi
 
@@ -164,16 +165,26 @@ Semua berbasis fakta dari `kona-perf_defconfig` di HEAD, bukan tebakan.
 
 | Fragment | Isi | Dampak |
 |---|---|---|
-| `optimize-safe` | `INIT_ON_ALLOC_DEFAULT_ON` off, `KFENCE` off, BBR + `fq`, governor `schedutil`, ZRAM zstd | +beberapa % throughput, baterai lebih baik, jaringan lebih responsif |
-| `optimize-extra` | + `SCHEDSTATS` off, `DEBUG_INFO` off, `FUNCTION_TRACER` off | build jauh lebih cepat, vmlinux kecil, sedikit lebih ringan |
-| `optimize-gaming` | + `UCLAMP_TASK`/`UCLAMP_GROUP` (`BUCKETS_COUNT=5`), `CPU_BOOST`, `MSM_PERFORMANCE`, PSI, `IOSCHED_BFQ`, `NET_SCH_CAKE`/`FQ_CODEL`, `ZRAM_DEF_COMP_ZSTD` | respons sentuh & frame pacing lebih stabil, I/O tidak menahan frame, kompresi zram lebih efisien |
+| `optimize-safe` | `INIT_ON_ALLOC_DEFAULT_ON` off, `KFENCE` off, BBR + `fq`, governor `schedutil`, ZRAM LZ4 | profil konservatif; tidak mengubah tabel frekuensi |
+| `optimize-extra` | debug info dan tracing yang tidak dibutuhkan rilis dimatikan | image lebih kecil; simbol debug tidak tersedia untuk analisis crash |
+| `optimize-gaming` | uclamp, `CPU_EVENT_BOOST`, BFQ/group + Kyber tersedia, CAKE/`FQ_CODEL`, BBR | profil responsif; GPU tuning terpisah dan belum boot-test |
 
-Profil `gaming` adalah yang dipakai default di workflow. Isinya **hanya** simbol yang
-sudah diverifikasi ada di tree ini — tidak ada overclock, tidak ada `CONFIG_HZ_300`.
+Varian siap pakai:
 
-**Tidak disertakan dengan sengaja:** overclock CPU/GPU, `CONFIG_HZ_300`, patch
-`zygoto_pid`/ddr-boost dari kernel lain (tidak ada di tree ini, dan menambahkannya tanpa
-bisa boot-test = risiko brick). Alasannya ada di komentar dalam file fragment.
+| Varian | Profil | GPU | Catatan |
+|---|---|---|---|
+| `--variant stock` | `safe` + fitur wajib | OPP Samsung asli | stock-like, bukan binary stock Samsung |
+| `--variant tuned` | `gaming` + fitur wajib | 670 MHz pada speed-bin non-0; UV ringan di 441.6 MHz | belum boot-test; sediakan jalur rollback |
+
+Kedua varian memakai `schedutil`, menjaga SELinux enforcing sebagai default, dan
+membawa KernelSU kecuali `--no-ksu` dipilih. Tree ini tidak menyediakan WALT,
+TEO, atau refresh-rate lock universal. LZ4 menjadi kompresor ZRAM default.
+`--opt off` menonaktifkan profil tuning, bukan fitur prasyarat.
+
+**Tidak disertakan dengan sengaja:** overclock/undervolt CPU, WALT, `zygoto_pid`,
+patch DDR boost dari kernel lain, serta penguncian refresh rate. Driver devfreq
+boost bawaan untuk input/DDR sudah aktif; patch tambahan tanpa sumber yang cocok
+tidak diperlukan.
 
 > Catatan: `optimize-extra` (dan karenanya `gaming`) mematikan `DEBUG_INFO`, jadi kernel-mu
 > tidak bisa dipakai untuk analisis crash dengan addr2line. Kalau mau debug, pakai
@@ -232,11 +243,11 @@ Default-nya **memperbaiki tiga kelemahan** paket aslinya:
 | Asli | Di toolkit ini |
 |---|---|
 | `do.devicecheck=0` | `do.devicecheck=1` + `device.name1=r8q` |
-| `dd` mentah ke `dtbo` | **dipertahankan**, pakai `dtbo.img` hasil build |
+| `dd` mentah ke `dtbo` | **tidak dilakukan secara default**; DTBO ROM dipertahankan |
 | `dd` mentah ke `vbmeta` | **dipertahankan** (wajib, lihat bawah) |
 
-Perilaku asli: `./toolkit/package.sh --keep-dtbo`
-(`--keep-dtbo` memakai `dtbo.img` hasil build, bukan dari template).
+`--keep-dtbo` secara eksplisit menulis `dtbo.img` hasil build (bukan dari template).
+Gunakan hanya setelah memastikan overlay build cocok dengan firmware/region perangkat.
 `--no-vbmeta` mematikan penulisan vbmeta — hanya kalau kamu tahu device sudah
 punya vbmeta dengan verification disabled.
 
@@ -267,11 +278,11 @@ gejala "flash sukses tapi tidak mau boot". Karena itu zip membawa
 disabled), file yang sama yang dipakai paket r8q yang sudah terbukti boot, dan menulisnya
 ke partisi `vbmeta`.
 
-Kenapa `dtbo` **ikut** ditulis: `dtbo.img` hasil build berasal dari DTS tree yang sama
-dengan kernel (`kona-sec-r8q-*-overlay*.dtbo`, string `SM-G781B ...`) dan membawa
-overlay panel/touch/charging r8q yang sesuai dengan kernel ini. Paket yang tidak
-menimpa dtbo berisiko memakai overlay lama yang tidak cocok. `--no-dtbo` tersedia
-kalau ROM memang tidak memakai overlay ini.
+Kenapa `dtbo` **tidak** ditulis secara default: DTBO dapat membawa pilihan overlay
+khusus firmware dan region, sedangkan build kernel memakai konfigurasi target yang
+tetap. Mempertahankan DTBO dari ROM menghindari penggantian overlay tanpa validasi
+terhadap ROM yang sedang dipakai. `--keep-dtbo` tersedia untuk perangkat/ROM yang
+overlay build-nya sudah diverifikasi cocok.
 
 ## KernelSU: pakai pin asli notKernel
 
@@ -294,7 +305,7 @@ Manager KernelSU official tidak akan dikenali karena signature-nya beda.
 Kalau ingin versi `v3.3.1+63`: `KSU_SHA=d3bc4dbcfadff6b4799ea0486ed318d3ed7d5a31 ./toolkit/build.sh`,
 dan pakai APK `KernelSU_v3.3.1+63_32743-release.apk`.
 
-### SukiSU-Nova — backport 4.19 sudah jalan sebagian, BELUM bisa dipakai
+### SukiSU-Nova — backport 4.19 tersedia
 
 `KSU_SOURCE=sukisu-nova` sekarang membawa backport nyata, bukan lagi gagal di
 baris pertama. Semua baris di bawah diverifikasi dari log CI lewat probe
@@ -315,37 +326,21 @@ Patcher: `toolkit/lib/ksu_nova_419.py` (menolak jalan kalau tree bukan 4.19).
 | `manager/pkg_observer.c` | `fsnotify_ops->handle_inode_event` (5.9) | `->handle_event` + nama berkas string |
 | `extension/cpu_spoof.c` | `clocksource->vdso_clock_mode` (5.2) | di-guard |
 
-**Blocker terakhir: lapisan SELinux.** `selinux/rules.c` dan
-`selinux/sepolicy.c` ditulis untuk internal `policydb` 6.x:
+Blocker SELinux 4.19 ditangani oleh `toolkit/lib/ksu_nova_419.py`: hanya
+`selinux/rules.c` dan `selinux/sepolicy.c` yang ditransplant utuh dari sKernelSU,
+karena writer policy Nova memakai struktur 6.x yang tidak ada di 4.19.
+`selinux.h`, `sepolicy.h`, `selinux.c`, `inode.c`, UAPI, dan protokol manager
+tetap dari SukiSU-Nova. Hook dan sulog juga tetap kode Nova, tetapi mendapat
+edit kompatibilitas API 4.19 yang sempit (bukan penggantian seluruh berkas);
+adapter mount 4.19 ditambahkan terpisah.
 
-```
-selinux/rules.c:54      selinux_state.policy_mutex      -> tidak ada di 4.19
-selinux/rules.c:62      struct selinux_policy           -> tidak ada; 4.19
-                                                           pakai selinux_state.ss->policydb
-selinux/sepolicy.c:574  struct filename_trans_key       -> beda total
-selinux/sepolicy.c:702  policydb.type_val_to_struct
-selinux/sepolicy.c:170  avtab_node vs struct flex_array
-```
-
-Ini bukan tambalan beberapa baris. `apply_kernelsu_rules()` — yang menulis
-aturan `ksu`/`ksu_file` ke policy — justru yang membuat root benar-benar
-berjalan; kalau dinetralkan, root rusak. Karena itu varian ini **tidak
-dipublikasikan sebagai siap pakai**.
-
-Jalan keluarnya terukur, bukan riset: **sKernelSU (pin notKernel) sudah punya
-`selinux/rules.c` + `sepolicy.c` yang 4.19-native** — `rules.c`-nya bahkan punya
-cabang `static struct policydb *get_policydb(void) { return
-&selinux_state.ss->policydb; }`. API `ksu_*` kedua fork nyaris identik
-(`ksu_allow`, `ksu_type`, `ksu_permissive`, `ksu_typeattribute`, ...), jadi
-menyalin lapisan SELinux dari sKernelSU ke SukiSU-Nova adalah pekerjaan yang
-jelas batasnya. Sampai itu selesai, pakai APK sKernelSU dengan kernel default —
-backport di atas tidak mengubah build default (`KSU_SOURCE=skernel`).
-
-> Catatan temuan: probe menunjukkan `# CONFIG_SECCOMP is not set` di `.config`
-> hasil resep `kona-perf_defconfig` + fragment. Artinya kode seccomp KernelSU
-> memang inert di build ini, dan guard `#ifdef CONFIG_SECCOMP` di atas wajib.
-> Nilai ini berbeda dari config yang tertanam di `Image` rilis r4
-> (`CONFIG_SECCOMP=y`) — perlu dikonfirmasi ulang di build penuh berikutnya.
+Probe compile dan build/link penuh pernah berhasil; **belum diverifikasi boot
+fisik**. Di 4.19 aturan KernelSU dimutasi langsung pada policy aktif (tidak ada
+backup/restore policy). Fitur `selinux_hide` Nova tidak tersedia pada versi ini.
+Workflow build memilih rilis Nova terbaru yang dipin (`v3.0.0`); build lokal
+tetap memakai sKernelSU secara konservatif. Manager harus cocok dengan fork,
+signature, dan API supercall yang dibangun—tidak ada jaminan semua APK KernelSU
+saling kompatibel.
 
 
 ## Status SUSFS: eksperimental, default OFF
@@ -412,10 +407,10 @@ hanya untuk dibaca/direferensikan.
 | Skrip | Diuji pada | Hasil |
 |---|---|---|
 | `build.sh` | GitHub Actions `ubuntu-24.04` | **BERHASIL** (run `46691516233`, 14/14 job hijau): `Image` 35.176.472 B, `dtb` 3 blob, `dtbo.img` 4.786.669 B, ~9–12 menit |
-| `build.sh --opt gaming` | GitHub Actions `ubuntu-24.04` | config terverifikasi lokal: `DEFAULT_BBR=y`, `DEFAULT_TCP_CONG="bbr"`, `CPU_BOOST=y`, `MSM_PERFORMANCE=y`, `IOSCHED_BFQ=y`, `NET_SCH_CAKE=y`, `ZRAM_DEF_COMP_ZSTD=y`, uclamp on, debug off |
+| `build.sh --variant stock` / `tuned` | GitHub Actions `ubuntu-24.04` | stock mempertahankan OPP GPU Samsung; tuned memilih gaming + GPU eksperimental. ZRAM default LZ4; boost memakai `CPU_EVENT_BOOST`, bukan `CPU_BOOST` |
 | `build.sh --susfs` | GitHub Actions run `46931734475` | **GAGAL** — ABI SUSFS v1.5.5 vs supercall v2 (lihat bagian di atas) |
 | `verify.sh` | hasil build CI + `Image.gz-dtb` Astral | 7 opsi wajib OK, gabungan dtb 3 blob terkonfirmasi |
-| `package.sh` | lokal (fixture Astral) + CI | zip 17 MB, `sh -n` lolos, `vbmeta.img` + `dtbo.img` ikut |
+| `package.sh` | Git Bash lokal | `sh -n` dan `--help` lolos; DTBO tidak ditimpa secara default. ZIP uji r70/r69 lolos pemeriksaan hash semua entry selain `dtbo.img`; build kernel penuh tidak dijalankan di Windows |
 | `package.sh --device "r8q"` | dry-run lokal + CI | `device.name1=r8q`, `name2..` dikomentari, dua blok `dd` hilang |
 | `package.sh` (tanpa dtb) | template slim | berhenti dengan pesan jelas, tidak menghasilkan zip rusak |
 | `extract.py version` | `Image.gz-dtb` Astral | `4.19.325:FusionX/259b2bca` + host & compiler benar |
@@ -424,8 +419,8 @@ hanya untuk dibaca/direferensikan.
 | `build-kernel.yml` | parser YAML + run nyata | valid, input `opt`/`susfs`/`ksu_ref`/`localversion` |
 
 Hasil build kita vs paket Astral: `dtb` 1.370.536 B vs 1.369.200 B (+1.336 B),
-`dtbo.img` 4.786.669 B vs 4.786.536 B (+133 B). Selisih sekecil itu menunjukkan
-resep build-nya setara dengan pembuat paket aslinya.
+`dtbo.img` 4.786.669 B vs 4.786.536 B (+133 B). Ini hanya membandingkan hasil
+dengan paket Astral; bukan bukti kecocokan DTBO untuk ROM/region lain seperti Shade.
 
 > Pelajaran dari run yang gagal: runner harus `ubuntu-24.04` (glibc ≥ 2.38), dan
 > `api.github.com` tanpa token mudah kena 403 — karena itu ada rilis tetap sebagai

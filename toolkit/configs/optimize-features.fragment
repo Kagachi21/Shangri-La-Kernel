@@ -45,15 +45,7 @@ CONFIG_KALLSYMS_ALL=y
 #    cpu-boost.c menambah handler input kedua di atas touchscreen.
 # CONFIG_CPU_BOOST is not set
 
-# 5) BFQ per-cgroup — I/O adil antar grup, bukan hanya antar proses.
-#    URUTAN: fragment ini wajib di-apply paling akhir (lihat build.sh).
-#    `BFQ_GROUP_IOSCHED` depends on `IOSCHED_BFQ && BLK_CGROUP`, dan IOSCHED_BFQ
-#    baru dinyalakan oleh optimize-gaming.fragment. Kalau features jalan dulu,
-#    olddefconfig membuang simbol ini tanpa error — persis yang terjadi di run
-#    47161923511.
-CONFIG_BFQ_GROUP_IOSCHED=y
-
-# 6) Writeback throttling — DIBUANG.
+# 5) Writeback throttling — DIBUANG.
 #    BLK_WBT/BLK_WBT_MQ default n di block/Kconfig, jadi ini murni tambahan
 #    kita. Di atas UFS + F2FS Samsung, WBT menambah antrean di jalur tulis dan
 #    bisa berubah jadi stall yang terasa sebagai lag. Manfaatnya (meratakan
@@ -62,6 +54,6 @@ CONFIG_BFQ_GROUP_IOSCHED=y
 # CONFIG_BLK_WBT is not set
 # CONFIG_BLK_WBT_MQ is not set
 
-# 7) CPU isolation — hanya dibutuhkan kalau mau isolcpus untuk pinning.
+# 6) CPU isolation — hanya dibutuhkan kalau mau isolcpus untuk pinning.
 #    Tidak berefek apa pun kalau tidak dipakai.
 CONFIG_CPU_ISOLATION=y

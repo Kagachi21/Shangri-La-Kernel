@@ -51,6 +51,17 @@ REQUIRED = {
     # yang membuat kegagalan itu terlihat.
     'CONFIG_KPROBES': 'y',
     'CONFIG_KSU': 'y',
+    # SUSFS v1.5.5 + jembatan ABI Nova. Tanpa ini kernel hanya membawa
+    # string susfs_extension.c (UI), bukan mesin sembunyi root.
+    'CONFIG_KSU_SUSFS': 'y',
+    'CONFIG_KSU_SUSFS_SUS_PATH': 'y',
+    'CONFIG_KSU_SUSFS_SUS_KSTAT': 'y',
+    'CONFIG_KSU_SUSFS_SPOOF_UNAME': 'y',
+    'CONFIG_KSU_SUSFS_OPEN_REDIRECT': 'y',
+    'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG': 'y',
+    'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS': 'y',
+    # KPM sesuai panduan instalasi SukiSU-Nova untuk device non-GKI.
+    'CONFIG_KPM': 'y',
 }
 
 # Harus tetap mati. Dua kelompok:

@@ -116,12 +116,11 @@ CONFIG_SECURITY_SELINUX_DEVELOP=y
 #    itu diam-diam tidak berlaku.
 CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
 
-# 10. Jaring pengaman panic.
-#     Config bawaan: PANIC_TIMEOUT -1. Artinya SETIAP panic membekukan device
-#     selamanya — layar diam, tidak bisa disentuh, harus force-reboot. Itu
-#     persis gejala "hang" yang paling sering dilaporkan.
-#     Dengan 5 detik, panic tetap tercatat (pstore/ramoops) tapi device
-#     reboot sendiri dan kembali normal.
+# 10. Batas waktu reboot setelah panic, bukan perbaikan hang.
+#     Config bawaan: PANIC_TIMEOUT -1, sehingga panic fatal dapat menahan
+#     perangkat sampai reboot paksa. Dengan 5 detik, perangkat reboot otomatis
+#     dan log panic tetap dapat tersimpan di pstore/ramoops. Ini tidak mengatasi
+#     deadlock, stutter, thermal throttling, atau panas.
 CONFIG_PANIC_TIMEOUT=5
 #     PANIC_ON_OOPS dimatikan di SEMUA varian, bukan hanya tuned.
 #     `kona-perf_defconfig` menyalakannya, dan itu setting *debugging*: satu

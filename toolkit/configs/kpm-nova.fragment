@@ -1,0 +1,9 @@
+# SukiSU-Nova KPM (Kernel Patch Module) — sesuai panduan instalasi resmi:
+#   "For KPM support, you must enable CONFIG_KPM=y. For non-GKI devices, you
+#    also need CONFIG_KALLSYMS=y and CONFIG_KALLSYMS_ALL=y."
+# config KPM di kernel/Kconfig Nova sudah `select KALLSYMS` + `select
+# KALLSYMS_ALL`, tapi ditulis eksplisit supaya verify.sh/audit_zip.py bisa
+# memeriksa ketiganya sebagai kontrak, bukan sebagai efek samping.
+CONFIG_KPM=y
+CONFIG_KALLSYMS=y
+CONFIG_KALLSYMS_ALL=y

@@ -3,7 +3,7 @@
 # package.sh - bungkus kernel jadi zip flashable AnyKernel3 (hardened)
 #
 # Default: devicecheck AKTIF untuk r8q saja (S20 FE 5G, SM-G781B, SM8250 kona),
-# vbmeta bawaan (AVB verification disabled) dan dtbo.img hasil build IKUT ditulis.
+# vbmeta bawaan (AVB verification disabled) ditulis, DTBO ROM dipertahankan.
 #
 # r8s sengaja TIDAK didaftarkan: r8s adalah S20 FE 4G (SM-G780F) berbasis
 # Exynos 990, platform yang sama sekali berbeda dari kona/SM8250. Source tree
@@ -13,7 +13,7 @@
 # Pemakaian:
 #   ./toolkit/package.sh                                  # auto dari out/
 #   ./toolkit/package.sh --dtb auto --out dist/v1.zip
-#   ./toolkit/package.sh --keep-dtbo --keep-vbmeta        # perilaku seperti aslinya
+#   ./toolkit/package.sh --keep-dtbo --keep-vbmeta        # tulis DTBO hasil build
 #
 # Env:
 #   TEMPLATE_ZIP  zip AK3 acuan (default: zip Astral di root repo)
@@ -37,9 +37,9 @@ DTB="auto"
 OUTZIP="$ROOT/dist/kernel-r8q-$(date +%Y%m%d-%H%M).zip"
 DEVICE="r8q"
 LABEL=""
-# dtbo WAJIB ditimpa: overlay r8q milik firmware (panel/touch/charging) ada di
-# sana. Build.sh menghasilkan dtbo.img dari DTS tree yang sama dengan kernel.
-KEEP_DTBO=1
+# DTBO bisa spesifik pada firmware/region. Pertahankan DTBO ROM secara default;
+# --keep-dtbo hanya untuk target yang sudah diverifikasi cocok dengan DTS build.
+KEEP_DTBO=0
 # WAJIB 1 untuk Samsung: boot yang sudah dimodifikasi tidak akan lolos verifikasi
 # AVB terhadap vbmeta stock, dan bootloader langsung melempar device ke download
 # mode. vbmeta bawaan (flags=3: hashtree + verification disabled) yang dipakai
@@ -188,7 +188,7 @@ if [ "$KEEP_DTBO" = 1 ]; then
   cp -f "$OUT_DIR/arch/arm64/boot/dtbo.img" "$WORK/dtbo.img"
   say "dtbo : ditulis ke partisi dtbo ($(stat -c%s "$WORK/dtbo.img") bytes)"
 else
-  warn "--no-dtbo: overlay r8q dari firmware tidak diperbarui."
+  say "dtbo : tidak ditimpa; overlay firmware yang terpasang dipertahankan"
 fi
 [ "$KEEP_DTBO" = 0 ]   && DROP="$DROP $WORK/dtbo.img"
 [ "$KEEP_VBMETA" = 0 ] && DROP="$DROP $WORK/vbmeta.img"

@@ -42,8 +42,8 @@ Tiga hal yang paling memengaruhi jawaban "sudah semua belum":
    Bukan "belum dinyalakan" — Kconfig-nya tidak ada. Rincian di bagian C.
    (LTO justru **sudah aktif**: lihat C.1.)
 
-3. **SUSFS tidak bisa dinyalakan dengan KernelSU yang dipakai manager kamu.**
-   Bukan soal satu baris config. Rincian di bagian D.
+3. **SUSFS sekarang nyala** lewat jembatan ABI v2→v1.5.5, tapi sebagian
+   perintah v2 memang tidak ada di patch 4.19. Rincian di bagian D.
 
 ---
 
@@ -134,41 +134,47 @@ tulis UFS+F2FS), `HZ_250` dibuang (Samsung memilih `HZ_300`).
 
 ---
 
-## D. SUSFS — kenapa belum bisa ON
+## D. SUSFS — nyala lewat jembatan ABI, bukan port v2 penuh
 
-Ini yang paling sering ditanya, jadi ditulis lengkap.
+Sumber yang dipakai: `SukiSU-Nova v3.0.0`, `SukiSU_KernelPatch_patch`,
+panduan `sukisu.org/guide/installation`, `sidex15/susfs4ksu-module`, dan
+`goRhanHee/kernel_samsung_sm8250` (bukti port SUSFS 1.5.x non-GKI untuk S20
+Snapdragon / 4.19).
 
-SUSFS punya **dua sisi** yang harus memakai versi sama:
+| Komponen | Versi / fakta |
+|---|---|
+| Patch kernel 4.19 | **v1.5.5** (`toolkit/susfs/...` dan upstream `gitlab.com/simonpunk/susfs4ksu` branch `kernel-4.19`; GoRhanHee memakai v1.5.9 NON-GKI pada 4.19.113) |
+| sKernelSU v3.3.x | glue **v2.x** lewat `prctl`; tidak dipakai |
+| SukiSU-Nova v3.0.0 | `ksud` memakai `syscall(SYS_reboot, 0xDEADBEEF, 0xFAFAFAFA, cmd, payload)` — ABI **v2**; `kernel/extension/susfs_extension.c` hanya jembatan UI |
 
-1. **Sisi kernel** — patch `fs/susfs.c` + hook di `fs/namei.c`, `fs/readdir.c`,
-   `fs/stat.c`, `fs/proc/*`, `fs/overlayfs/*`, `kernel/kallsyms.c`.
-2. **Sisi KernelSU** — lem yang menerjemahkan perintah dari userspace
-   (`CMD_SUSFS_*`) menjadi panggilan ke fungsi di sisi kernel.
+Karena ABI-nya beda, dibuat jembatan `toolkit/susfs/nova_bridge.c` yang
+dipasang patch `toolkit/patches/0300-susfs-nova-reboot-bridge.patch`:
 
-Yang tersedia:
+* hook di `SYSCALL_DEFINE4(reboot)` **hanya** untuk pasangan magic tersebut;
+  reboot normal tidak berubah;
+* diterjemahkan ke fungsi v1.5.5: `SHOW_VERSION`, `SHOW_VARIANT`,
+  `SHOW_ENABLED_FEATURES`, `ADD_SUS_PATH`, `ADD/UPDATE_SUS_KSTAT`,
+  `SET_UNAME`, `ENABLE_LOG`, `SET_CMDLINE_OR_BOOTCONFIG`, `ADD_OPEN_REDIRECT`;
+* inode number diresolve dari path, karena v1.5.5 meng-hash list by `i_ino`;
+* predikat `susfs_is_current_ksu_domain` / `_zygote_domain` disediakan bridge
+  karena hook `fs/namespace.c` memanggilnya dan Nova tidak punya helper itu;
+* panggilan SID v2 (`susfs_set_*_sid`) di `rules.c` hasil transplant
+  **dibuang** — v1.5.5 tidak punya konsep SID;
+* perintah yang tidak ada di v1.5.5 (`add_sus_path_loop`, uid-filter,
+  `sus_map`, AVC spoofing, hide-sus-mounts) dibiarkan menjawab **126**,
+  yaitu `ERR_CMD_NOT_SUPPORTED` yang memang dianggap "OK, kernel tidak
+  mendukung" oleh `ksud` Nova.
 
-| Komponen | Versi | Sumber |
-|---|---|---|
-| Patch kernel 4.19 | **v1.5.5** | `toolkit/susfs/50_add_susfs_in_kernel-4.19-samsung.patch` (adaptasi Samsung) dan upstream `gitlab.com/simonpunk/susfs4ksu` branch `kernel-4.19` — **sama-sama v1.5.5** |
-| sKernelSU v3.3.0-25 | lem **v2.x** | memanggil `susfs_show_version`, `susfs_get_enabled_features`, `susfs_show_variant`, `susfs_set_avc_log_spoofing`, `susfs_add_sus_path_loop`, `susfs_start_sdcard_monitor_fn`, `susfs_is/set_current_proc_umounted` — **tidak satu pun ada di v1.5.5** |
-| SukiSU-Nova v3.0.0 | **tidak ada** | `kernel/Kconfig` tidak punya `CONFIG_KSU_SUSFS`. Yang ada hanya `kernel/extension/susfs_extension.c`, yaitu jembatan UI manager ke `ksud susfs status` — bukan hook kernel |
+Config: `CONFIG_KSU_SUSFS*` didefinisikan di `fs/Kconfig` oleh patch 0300
+(Nova sendiri tidak punya simbol itu); `CONFIG_KPM=y` dan KALLSYMS sesuai
+panduan instalasi untuk device non-GKI. Audit final membaca IKCONFIG di
+dalam `Image`: semua simbol = `y`, dan string bridge
+`SUSFS_LINUX_419_NON_GKI` / `v1.5.5` / `non-gki` hadir di biner.
 
-Nomor perintah `CMD_SUSFS_*` untuk subset lama kebetulan identik
-(`ADD_SUS_PATH 0x55550`, `SET_UNAME 0x55590`, …), **tapi struct yang
-dipertukarkan berbeda**: v2 memakai `struct st_susfs_version { char
-susfs_version[N]; int err; }` dan `st_susfs_variant`, sedangkan v1.5.5
-menulis langsung ke pointer user. Memaksa link akan menghasilkan SUSFS yang
-membaca/menulis offset salah.
-
-**Keputusan:** `--susfs` sekarang **berhenti dengan pesan jelas** alih-alih
-menghasilkan kernel yang gagal di link atau SUSFS yang melaporkan versi salah.
-Pemeriksaannya ada di `toolkit/build.sh`: kalau KernelSU memakai API v2,
-build ditolak. `SUSFS_EXPERIMENTAL=1` melewatinya untuk yang mau memport.
-
-**Yang benar-benar dibutuhkan** supaya SUSFS ON: port v2.x ke 4.19 (tidak ada
-di upstream), atau pakai KernelSU era v1.5.5 + userspace SUSFS v1.5.5 —
-yang berarti ganti manager, dan itu bertabrakan dengan permintaan "KSU
-disinkronkan dengan manager".
+**Batas jujur:** ini bukan port SUSFS v2 penuh. Fitur v2 yang tidak ada di
+patch 4.19 tidak akan aktif walau manager menampilkannya, dan kernel belum
+di-boot-test di perangkat. Yang sudah dibuktikan: compile, link, verifikasi
+config, dan audit zip untuk kedua varian.
 
 ---
 
